@@ -5,6 +5,7 @@ import { tagValida } from "@/lib/afiliado";
 import { getDbV3, type CrmContato } from "@/lib/db-v3";
 import { getDbV4 } from "@/lib/db-v4";
 import { estaInstalado, usuarioAtual } from "@/lib/auth";
+import { termosAceitos } from "@/lib/termos";
 import { cabecalhosWhatsapp } from "@/lib/segredo-interno";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,10 @@ export default async function PainelLayout({
   }
   if (!(await usuarioAtual())) {
     redirect("/entrar");
+  }
+  // Termos novos (ou nunca aceitos): le e aceita antes de usar o painel
+  if (!termosAceitos()) {
+    redirect("/termos");
   }
   const db = getDb();
   const dbV3 = getDbV3();

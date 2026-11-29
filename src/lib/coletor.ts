@@ -18,6 +18,7 @@ import { extrairCupom, extrairPrecos, limparTituloOferta } from "./parser";
 import { extrairMetadadosUrl, registrarCupomAutomatico } from "./scraper-og";
 import { registrarPrecoHistorico } from "./db-v3";
 import { finalizarLinkAfiliado } from "./shopee-api";
+import { ehFonteDeTerceiro, fontesTerceirosLiberadas } from "./termos";
 
 export interface ResultadoColeta {
   fonte_id: string;
@@ -722,6 +723,12 @@ export async function coletarFonteRss(fonte: Fonte): Promise<ResultadoColeta> {
     .get(fonte.marca_id) as Marca | undefined;
   if (!marca) {
     res.erro = "Marca vinculada nao encontrada.";
+    return res;
+  }
+
+  // Site de terceiro (agregador): so coleta se o usuario ligou e assumiu a responsabilidade (TERMOS.md)
+  if (ehFonteDeTerceiro(fonte.url) && !fontesTerceirosLiberadas()) {
+    res.erro = "Fonte de site de terceiro desligada. Para usar, ligue em Fontes (voce assume a responsabilidade).";
     return res;
   }
 

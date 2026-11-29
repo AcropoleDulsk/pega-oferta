@@ -12,6 +12,7 @@ import {
   usuarioAtual,
 } from "@/lib/auth";
 import { getConfigOperacao } from "@/lib/db";
+import { registrarAceiteTermos } from "@/lib/termos";
 
 export const dynamic = "force-dynamic";
 
@@ -35,6 +36,7 @@ export async function POST(req: Request) {
     senha?: string;
     senha_atual?: string;
     nova_senha?: string;
+    aceite_termos?: boolean;
   };
 
   if (body.acao === "sair") {
@@ -47,6 +49,12 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { erro: "Já existe uma conta cadastrada. Faça login em /entrar." },
         { status: 409 }
+      );
+    }
+    if (body.aceite_termos !== true) {
+      return NextResponse.json(
+        { erro: "Para criar a conta, leia e aceite os Termos de uso." },
+        { status: 400 }
       );
     }
     if (!body.email?.trim() || !body.senha || body.senha.length < 6) {
@@ -62,6 +70,7 @@ export async function POST(req: Request) {
         email: body.email,
         senha: body.senha,
       });
+      registrarAceiteTermos();
       await definirSessaoCookie(usuario.id);
       return NextResponse.json({ ok: true, usuario }, { status: 201 });
     } catch {

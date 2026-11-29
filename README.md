@@ -8,6 +8,13 @@
 <p align="center">Grupo de ofertas no piloto automático: garimpa, troca o link pela sua tag e dispara no WhatsApp.</p>
 
 
+## 📜 Termos de uso e fontes de terceiros (v1.2)
+
+- O pega-oferta agora tem **[Termos de uso](TERMOS.md)**. Em resumo: o software roda na sua máquina e **cada um é responsável pelo próprio grupo**.
+- **Atualizou?** Ao abrir o painel, ele pede para você ler e aceitar os termos uma vez. Suas fontes, grupos e configurações continuam como estavam.
+- **Instalação nova:** as fontes de sites de terceiros (agregadores) vêm **desligadas**. Você liga em **Fontes** (ou no passo de fontes da instalação) confirmando que respeita os termos desses sites.
+- Para atualizar, é o passo a passo de sempre: [Como atualizar sem perder nada](#como-atualizar-sem-perder-nada).
+
 ## 🔒 Atualização de segurança (atualize já)
 
 Versões anteriores deixavam quase toda a API do painel responder **sem login**. Quem alcançasse o servidor (mesma rede Wi-Fi ou uma VPS aberta na internet) podia trocar suas tags de afiliado, ler seus tokens (Telegram, Awin) e tomar a sua conta. Esta versão corrige isso:
@@ -53,7 +60,7 @@ Valeu ao [@robsonrogerio](https://x.com/robsonrogerio) pelo relato de segurança
 - **Meus Grupos** virou um CRM no estilo WhatsApp: clica no grupo e vê as ofertas como mensagens (as que foram e as próximas a sair). Envio automático **Ligado/Desligado** e um **Configurar** em perguntas simples: tipo de oferta (14 nichos), desconto mínimo, faixa de preço, lojas, ritmo ("N ofertas a cada M minutos") e por qual WhatsApp enviar.
 - **Esteira & Fila** redesenhada: **Chegaram → Na fila → Enviadas**, e ao lado o que **não combinou** com o grupo, com o motivo.
 - **Só link oficial de loja** (Amazon, Mercado Livre, Shopee, AliExpress) com a **sua** tag. Página de agregador, link encurtado de terceiros e vitrine de afiliado de outra pessoa são barrados.
-- **29 fontes gratuitas por nicho** (categorias do Promobit + Pechinchou) já vêm ligadas. Os feeds de notícia, que não trazem link de loja, são desligados (dá para ligar de novo em Fontes).
+- **Fontes por nicho** (14 nichos), opcionais: leem ofertas públicas de sites de terceiros e só funcionam se você ligar, assumindo a responsabilidade (veja os [Termos de uso](TERMOS.md)). Os feeds de notícia, que não trazem link de loja, são desligados.
 - **Vários WhatsApps:** cada grupo envia pelo número em que está.
 
 ### Como atualizar sem perder nada
@@ -115,10 +122,10 @@ Dentro do sistema, a seção **Pedágio** tem os mesmos links.
 
 Motor de grupo de ofertas completo, aberto e grátis. Você baixa, roda no seu computador ou numa VPS e liga as suas próprias contas de afiliado:
 
-- **Fontes** — 29 fontes gratuitas do Brasil separadas por nicho (Promobit por categoria, Pechinchou…), já ligadas, mais qualquer feed RSS.
+- **Fontes** — fontes por nicho de sites de terceiros (opcionais, vêm desligadas), qualquer feed RSS e a API oficial de afiliados da Shopee.
 - **Meus Grupos** — CRM no estilo WhatsApp: cada grupo com nicho, desconto, preço, lojas e ritmo próprios, e envio automático liga/desliga.
 - **Esteira** — Chegaram → Na fila → Enviadas, por grupo, com o motivo de cada oferta que não combinou.
-- **Espelho** — escuta grupos de ofertas do WhatsApp que você já participa, arranca o link do concorrente e põe a sua tag.
+- **Espelho** — lê ofertas de grupos do WhatsApp em que você está e leva o produto para a sua esteira com a sua tag. Use só com grupos que permitem isso.
 - **Ofertas** — cada oferta chega com foto, preço, desconto e cupom. Repetida não entra (3 camadas: código do produto, URL e título).
 - **Troca de link** — Amazon, Mercado Livre, Shopee, AliExpress e Awin. Cola qualquer link e ele sai com a sua comissão.
 - **Disparo** — WhatsApp por QR code (Baileys, vários números), Telegram e vitrine pública. Editor da mensagem com 13 variáveis e prévia no estilo balão do WhatsApp.
@@ -264,5 +271,11 @@ servicos/whatsapp   WhatsApp por QR code (Baileys), disparo e espelho
 extensao-chrome/    extensão para capturar oferta direto da loja
 scripts/tudo.mjs    sobe tudo junto + coletor de 20s + piloto
 ```
+
+## Termos de uso
+
+Ao usar o pega-oferta você aceita os **[Termos de uso](TERMOS.md)**. O resumo: o software roda na **sua** máquina e o autor não tem acesso a ela. **Cada um é responsável pelo próprio grupo**: o que divulga, as regras dos programas de afiliados e das plataformas (inclusive o risco de banimento no WhatsApp), a LGPD e os termos dos sites de terceiros que ligar como fonte. O painel pede o aceite na criação da conta e de novo a cada versão nova dos termos.
+
+O pega-oferta não tem parceria com nenhuma loja, agregador ou plataforma citada. Se você é dono de um site usado como fonte e não quer que ele apareça, abra uma issue ou fale com o [@mongarde_](https://x.com/mongarde_) que a fonte sai do projeto.
 
 MIT. Use, mude, venda o seu grupo com ele. Só não esquece de seguir o [@mongarde_](https://x.com/mongarde_).
