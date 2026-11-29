@@ -60,40 +60,11 @@ const timerColetor = setInterval(() => {
   rodarColetorContinuo();
 }, 20_000);
 
-// Worker leve do Piloto Automatico: consulta a config a cada 30s e executa disparos/monitores no intervalo configurado
-let ultimoDisparo = 0;
-let rodando = false;
-const timerPiloto = setInterval(async () => {
-  if (rodando) return;
-  try {
-    const res = await fetch(`${appUrl}/api/automacao`);
-    if (!res.ok) return;
-    const data = await res.json();
-    if (!data?.config?.ativo) return;
-    const intervaloMs = Math.max(1, Number(data.config.intervalo_minutos) || 5) * 60_000;
-    if (Date.now() - ultimoDisparo < intervaloMs) return;
-    rodando = true;
-    ultimoDisparo = Date.now();
-    const run = await fetch(`${appUrl}/api/automacao`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ forcar: false }),
-    });
-    const out = await run.json().catch(() => ({}));
-    if (out?.executado) {
-      console.log(`[piloto] Ciclo concluido: ${out.detalhe}`);
-    }
-  } catch {
-    /* servidor ainda subindo */
-  } finally {
-    rodando = false;
-  }
-}, 30_000);
+// O Piloto Automatico agora roda dentro do proprio servidor (src/instrumentation.ts).
 
 function encerrar() {
   clearTimeout(inicioColetor);
   clearInterval(timerColetor);
-  clearInterval(timerPiloto);
   for (const p of filhos) {
     try {
       p.kill();
