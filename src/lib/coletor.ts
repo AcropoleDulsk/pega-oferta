@@ -8,6 +8,7 @@ import {
 import {
   converterLinkAfiliado,
   desencurtarUrl,
+  linkCurtoShopee,
   detectarLoja,
   ehLojaOficial,
   extrairHashDedup,
@@ -184,7 +185,7 @@ const UA_NAVEGADOR =
 
 /** Encurtadores e redes de afiliado que precisam ser seguidos ate a loja. */
 const HOSTS_PARA_SEGUIR =
-  /(^|\.)(meli\.la|amzn\.to|a\.co|linksynergy\.com|anrdoezrs\.net|jdoqocy\.com|tkqlhce\.com|dpbolvw\.net|kqzyfj\.com|awin1\.com|tidd\.ly|bit\.ly|promoby\.me|s\.click\.aliexpress\.com)$/i;
+  /(^|\.)(meli\.la|amzn\.to|a\.co|linksynergy\.com|anrdoezrs\.net|jdoqocy\.com|tkqlhce\.com|dpbolvw\.net|kqzyfj\.com|awin1\.com|tidd\.ly|bit\.ly|promoby\.me|s\.click\.aliexpress\.com|s\.shopee\.com\.br|shope\.ee|shp\.ee)$/i;
 
 function hostDe(url: string): string {
   try {
@@ -275,6 +276,8 @@ export async function linkDaLojaComTag(destino: string, marca: Marca): Promise<L
   // So loja oficial (Amazon, Mercado Livre, Shopee, AliExpress). Site qualquer nao entra.
   const loja = detectarLoja(final);
   if (!ehLojaOficial(loja)) return null;
+  // Link curto da Shopee que nao abriu ate o produto: e o link do agregador (comissao dele). Descarta.
+  if (linkCurtoShopee(final)) return null;
   const conv = await finalizarLinkAfiliado(converterLinkAfiliado(final, marca), final);
   return { urlLoja: final, urlAfiliado: conv.urlAfiliado, loja: conv.loja };
 }

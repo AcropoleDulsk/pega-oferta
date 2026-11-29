@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -19,9 +20,51 @@ function subir(nome, comando, args, cwd) {
 const raiz = process.cwd();
 const waDir = path.join(raiz, "servicos", "whatsapp");
 const appUrl = (process.env.APP_URL || "http://127.0.0.1:3000").replace(/\/+$/, "");
+const producao = process.argv.includes("--producao") || process.env.PEGA_PRODUCAO === "1";
 
-console.log("[tudo] Subindo pega-oferta (Web + WhatsApp QR + Coletor 20s + Piloto Automatico)...");
-subir("web", "npm", ["run", "dev"], raiz);
+/** Segredo compartilhado entre painel, coletor e WhatsApp (dados/segredo-interno). */
+function segredoInterno() {
+  const doEnv = (process.env.PEGA_SEGREDO_INTERNO || "").trim();
+  if (doEnv) return doEnv;
+  const dir = process.env.PEGA_DADOS_DIR || path.join(raiz, "dados");
+  fs.mkdirSync(dir, { recursive: true });
+  const arquivo = path.join(dir, "segredo-interno");
+  for (let i = 0; i < 5; i++) {
+    try {
+      const lido = fs.readFileSync(arquivo, "utf8").trim();
+      if (lido) return lido;
+    } catch {
+      /* ainda nao existe */
+    }
+    const novo = crypto.randomBytes(32).toString("hex");
+    const tmp = `${arquivo}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      fs.writeFileSync(tmp, novo, { mode: 0o600 });
+      fs.linkSync(tmp, arquivo);
+      return novo;
+    } catch {
+      /* outro processo criou antes */
+    } finally {
+      try {
+        fs.unlinkSync(tmp);
+      } catch {
+        /* ja removido */
+      }
+    }
+  }
+  throw new Error(`Nao foi possivel criar ${arquivo}`);
+}
+const SEGREDO = segredoInterno();
+
+if (producao && !fs.existsSync(path.join(raiz, ".next", "BUILD_ID"))) {
+  console.log("[tudo] Modo producao sem build. Rode antes: npm run build (ou use npm run producao).");
+  process.exit(1);
+}
+
+console.log(
+  `[tudo] Subindo pega-oferta ${producao ? "(PRODUCAO)" : "(desenvolvimento)"}: Web + WhatsApp QR + Coletor 20s + Piloto Automatico...`
+);
+subir("web", "npm", ["run", producao ? "start" : "dev"], raiz);
 
 if (fs.existsSync(path.join(waDir, "node_modules"))) {
   subir("whatsapp", "npm", ["start"], waDir);
@@ -37,7 +80,7 @@ async function rodarColetorContinuo() {
   try {
     const res = await fetch(`${appUrl}/api/fontes/coletar`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "x-pega-segredo": SEGREDO },
       body: JSON.stringify({ automatico: true }),
     });
     if (!res.ok) return;

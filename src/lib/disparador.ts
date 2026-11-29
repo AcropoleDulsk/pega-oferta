@@ -7,7 +7,9 @@ import {
   type Oferta,
 } from "./db";
 import { formatarMensagemOferta } from "./parser";
-import { linkDeLojaOficial } from "./afiliado";
+import { linkComTagDoUsuario, linkDeLojaOficial } from "./afiliado";
+import { credenciaisShopee } from "./shopee-api";
+import { cabecalhosWhatsapp } from "./segredo-interno";
 
 export interface ResultadoDisparo {
   ok: boolean;
@@ -20,6 +22,19 @@ export interface ResultadoDisparo {
 /** So link oficial de loja vai pro grupo (nunca pagina de agregador ou site qualquer). */
 export function linkDeAgregador(url: string | null | undefined): boolean {
   return !linkDeLojaOficial(url);
+}
+
+const MSG_SEM_SUA_TAG =
+  "O link dessa oferta nao tem a SUA tag de afiliado (ou e um link curto gerado por outra pessoa). Ela foi bloqueada para nao postar sem a sua comissao. Confira suas tags em Afiliados.";
+
+/** Motivo para bloquear o envio, ou null se o link e de loja oficial e tem a sua tag. */
+function motivoBloqueioLink(oferta: Oferta, marca: Marca | undefined): string | null {
+  if (linkDeAgregador(oferta.url_afiliado)) return MSG_LINK_AGREGADOR;
+  const comTag = linkComTagDoUsuario(oferta.url_afiliado, marca, {
+    shopeeApiAtiva: Boolean(credenciaisShopee()),
+    urlOriginal: oferta.url_original,
+  });
+  return comTag ? null : MSG_SEM_SUA_TAG;
 }
 
 const MSG_LINK_AGREGADOR =
@@ -137,7 +152,7 @@ async function enviarParaConexao(
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(conexao.token ? { "x-whatsapp-token": conexao.token } : {}),
+          ...cabecalhosWhatsapp(conexao.token),
         },
         body: JSON.stringify({ destino: conexao.destino, texto: mensagem, imagem_url: imagemUrl }),
       });
@@ -211,8 +226,9 @@ export async function dispararOferta(
 
   const cfg = getConfigOperacao();
   const mensagem = formatarMensagemOferta(oferta, marca.template_mensagem);
-  if (linkDeAgregador(oferta.url_afiliado)) {
-    return { ok: false, status: "erro", detalhe: MSG_LINK_AGREGADOR, mensagem, enviosCriados: 0 };
+  const bloqueioLink = motivoBloqueioLink(oferta, marca);
+  if (bloqueioLink) {
+    return { ok: false, status: "erro", detalhe: bloqueioLink, mensagem, enviosCriados: 0 };
   }
 
   // Travas de seguranca (anti-ban)
@@ -361,8 +377,9 @@ export async function dispararOfertaEmGrupos(
     imagem_url: oferta.imagem_url || "",
     total: destinos.length,
   };
-  if (linkDeAgregador(oferta.url_afiliado)) {
-    return { ...base, ok: false, status: "erro", detalhe: MSG_LINK_AGREGADOR, enviados: 0, resultados: [] };
+  const bloqueioLink = motivoBloqueioLink(oferta, marca);
+  if (bloqueioLink) {
+    return { ...base, ok: false, status: "erro", detalhe: bloqueioLink, enviados: 0, resultados: [] };
   }
 
   if (!opcoes.ignorarTravas) {
@@ -382,7 +399,7 @@ export async function dispararOfertaEmGrupos(
     try {
       const res = await fetch(`${WA_URL}/enviar`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...cabecalhosWhatsapp() },
         body: JSON.stringify({
           destino,
           texto: mensagem,

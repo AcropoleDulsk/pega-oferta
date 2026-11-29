@@ -3,6 +3,7 @@ import { autenticarApiV1 } from "@/lib/api-tokens";
 import { getDb, type Marca, type Oferta } from "@/lib/db";
 import { dispararOferta } from "@/lib/disparador";
 import { formatarMensagemOferta } from "@/lib/parser";
+import { cabecalhosWhatsapp } from "@/lib/segredo-interno";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
     for (const destino of body.destinos) {
       const r = await fetch(`${WA_URL}/enviar`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...cabecalhosWhatsapp() },
         body: JSON.stringify({
           destino,
           texto: body.texto.trim(),
@@ -69,7 +70,7 @@ export async function POST(req: Request) {
     for (const destino of body.destinos) {
       const r = await fetch(`${WA_URL}/enviar`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...cabecalhosWhatsapp() },
         body: JSON.stringify({
           destino,
           texto: msg,

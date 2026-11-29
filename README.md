@@ -8,6 +8,46 @@
 <p align="center">Grupo de ofertas no piloto automático: garimpa, troca o link pela sua tag e dispara no WhatsApp.</p>
 
 
+## 🔒 Atualização de segurança (atualize já)
+
+Versões anteriores deixavam quase toda a API do painel responder **sem login**. Quem alcançasse o servidor (mesma rede Wi-Fi ou uma VPS aberta na internet) podia trocar suas tags de afiliado, ler seus tokens (Telegram, Awin) e tomar a sua conta. Esta versão corrige isso:
+
+- **Toda a `/api` exige login.** A `/api/v1` aceita token de API (`Authorization: Bearer po_live_...`) e não fica mais aberta quando não há token cadastrado.
+- **Resetar a conta** pede login **e** a senha atual. Esqueceu a senha? No computador do painel: `npm run resetar-conta`.
+- **Pedidos de outros sites são bloqueados** (Origin, Host e `Content-Type: application/json` conferidos).
+- **O painel escuta só em `127.0.0.1`.** Na VPS, use `npm run producao` e um proxy com HTTPS (veja [Subir em produção](#subir-em-produção)).
+- **Painel, coletor e WhatsApp se autenticam** com um segredo gerado na sua máquina (`dados/segredo-interno`). O serviço do WhatsApp agora sempre exige esse token.
+- **Tokens salvos não voltam inteiros** para o navegador (aparecem como `••••1234`).
+- **Comissão:** link curto da Shopee vindo de agregador (`s.shopee.com.br`, `shope.ee`) agora é aberto até o produto. E o envio é **bloqueado** se o link não tiver a **sua** tag.
+
+**Como atualizar (o banco não é mexido):**
+
+No seu computador (Mac / Linux / Windows), é o passo a passo de sempre: [Como atualizar sem perder nada](#como-atualizar-sem-perder-nada). Pare o sistema, faça a cópia da pasta `dados`, `git pull`, `npm install` e `npm run tudo`.
+
+Na **VPS com pm2**, o comando de subir mudou (agora é o build de produção, só em `127.0.0.1`):
+
+```bash
+cd pega-oferta
+cp -r dados "dados-backup-$(date +%Y%m%d-%H%M)"
+git pull && npm install
+cd servicos/whatsapp && npm install && cd ../..
+pm2 delete pega-oferta
+pm2 start "npm run producao" --name pega-oferta && pm2 save
+```
+
+Depois coloque um proxy com HTTPS na frente (veja [VPS](#vps-ubuntudebian)) e **feche a porta 3000 no firewall** (ex.: `sudo ufw deny 3000`).
+
+No **Docker**: `git pull && docker compose up -d --build`. A porta passa a ser publicada só em `127.0.0.1`.
+
+**Depois de atualizar:**
+
+1. Se o seu painel ficou exposto na internet ou em rede compartilhada, **troque** o token do bot do Telegram (no @BotFather), o token da Awin, a Secret da API da Shopee e a sua senha, e **revogue** os tokens de API em **Conexões**. Confira também se as suas tags em **Contas de Afiliado** continuam certas.
+2. **Extensão do Chrome:** recarregue-a em `chrome://extensions` e cole um token de API (**Conexões → Gerar token**) no campo novo.
+3. **Agentes / n8n / scripts** que chamavam a `/api/v1` sem token: passem a enviar o token.
+4. **Acessa o painel por domínio ou IP?** Coloque o endereço em `NEXT_PUBLIC_APP_URL` (ou vários, separados por vírgula, em `PEGA_HOSTS_PERMITIDOS`) no `.env`.
+
+Valeu ao [@robsonrogerio](https://x.com/robsonrogerio) pelo relato de segurança, feito em privado e com tudo testado em ambiente isolado.
+
 ## 🚀 Nova versão: cada grupo com a sua esteira
 
 - **Meus Grupos** virou um CRM no estilo WhatsApp: clica no grupo e vê as ofertas como mensagens (as que foram e as próximas a sair). Envio automático **Ligado/Desligado** e um **Configurar** em perguntas simples: tipo de oferta (14 nichos), desconto mínimo, faixa de preço, lojas, ritmo ("N ofertas a cada M minutos") e por qual WhatsApp enviar.
@@ -153,19 +193,33 @@ Cole em **Contas de Afiliado**. Não sabe qual é a sua? Gere um link no portal 
 
 ### VPS (Ubuntu/Debian)
 
+O painel escuta só em `127.0.0.1:3000`: ninguém de fora acessa direto. Para abrir no navegador, use um proxy com HTTPS na frente.
+
 ```bash
-./instalar.sh                    # instala e sobe uma vez para criar a conta
-npm run build
-npm i -g pm2 && pm2 start "npm run tudo" --name pega-oferta && pm2 save
+./instalar.sh                    # instala tudo
+cp .env.example .env             # e coloque o seu domínio em NEXT_PUBLIC_APP_URL
+npm i -g pm2 && pm2 start "npm run producao" --name pega-oferta && pm2 save
 ```
 
-Coloque o domínio em `NEXT_PUBLIC_APP_URL` (copie `.env.example` para `.env`) para os links curtos e a vitrine saírem com o endereço certo.
+Proxy com HTTPS automático usando o [Caddy](https://caddyserver.com) (`/etc/caddy/Caddyfile`):
+
+```
+ofertas.seudominio.com.br {
+  reverse_proxy 127.0.0.1:3000
+}
+```
+
+Só quer usar sem domínio? Acesse por túnel SSH, sem abrir porta nenhuma: `ssh -L 3000:127.0.0.1:3000 usuario@ip-da-vps` e abra `http://localhost:3000`.
+
+> **Não** abra a porta 3000 no firewall e **não** rode `npm run dev` / `npm run tudo` na VPS: são para o seu computador.
 
 ### Docker
 
 ```bash
 docker compose up -d --build
 ```
+
+A porta é publicada só em `127.0.0.1:3000`. Para acessar de fora, use o mesmo proxy com HTTPS.
 
 O WhatsApp por QR precisa de uma máquina ligada o tempo todo: seu computador ou uma VPS.
 
@@ -174,9 +228,11 @@ O WhatsApp por QR precisa de uma máquina ligada o tempo todo: seu computador ou
 | Comando | Faz |
 | --- | --- |
 | `./instalar.sh` / `instalar.bat` | instala tudo e abre a instalação no navegador |
-| `npm run tudo` | painel + WhatsApp + coletor de 20s + piloto automático |
+| `npm run tudo` | painel + WhatsApp + coletor de 20s + piloto automático (no seu computador) |
+| `npm run producao` | o mesmo, com build de produção (VPS) |
 | `npm run dev` | só o painel, em desenvolvimento |
-| `npm run build && npm start` | painel em produção |
+| `npm run build && npm start` | só o painel, em produção |
+| `npm run resetar-conta` | esqueceu a senha: apaga só o login (tags, ofertas e WhatsApp ficam) |
 | `npm run typecheck` | confere os tipos |
 
 ## Problemas comuns
@@ -184,14 +240,17 @@ O WhatsApp por QR precisa de uma máquina ligada o tempo todo: seu computador ou
 - **WhatsApp não gera QR (npm 11 bloqueando scripts):** dentro de `servicos/whatsapp`, rode `npm approve-scripts --allow-scripts-pending` e `npm install` de novo.
 - **`node:sqlite` não encontrado:** o Node está velho. Precisa ser 22.5 ou mais novo (`node -v`).
 - **Nenhuma oferta chegando:** veja se tem fonte ativa em **Fontes & Espelho** e clique em **Ofertas → Sincronizar agora**.
-- **Link saindo sem a sua tag:** a tag da loja está vazia em **Contas de Afiliado**.
+- **"O link dessa oferta não tem a SUA tag":** a tag daquela loja está vazia ou incompleta em **Contas de Afiliado** (no Mercado Livre precisa do `matt_word` e do `matt_tool`).
+- **"Endereço não permitido":** você abriu o painel por um domínio ou IP que não está em `NEXT_PUBLIC_APP_URL` / `PEGA_HOSTS_PERMITIDOS` no `.env`.
+- **Esqueci a senha:** `npm run resetar-conta` na pasta do pega-oferta e crie a conta de novo em `/instalar`.
 - **Começar do zero:** pare o sistema e apague a pasta `dados/`. Para desconectar o WhatsApp, apague `servicos/whatsapp/.sessao*`.
 - **Logo:** os arquivos ficam em `marca/` (símbolo em SVG) e `docs/` (PNG claro e escuro).
 
 ## Privacidade
 
 - Tudo fica na pasta `dados/` (SQLite) e as sessões do WhatsApp em `servicos/whatsapp/.sessao*`. As duas estão no `.gitignore`.
-- Senha com `scrypt` e sessão em cookie `HttpOnly` assinado.
+- Senha com `scrypt` e sessão em cookie `HttpOnly` assinado. Toda a API exige login ou token.
+- Painel, coletor e WhatsApp conversam com um segredo local (`dados/segredo-interno`), que nunca sai da sua máquina.
 - Nenhum dado, token ou link de afiliado vai para servidor de terceiro.
 
 ## Estrutura

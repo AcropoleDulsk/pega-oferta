@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getDbV3 } from "@/lib/db-v3";
+import { cabecalhosWhatsapp } from "@/lib/segredo-interno";
 
 export const dynamic = "force-dynamic";
 const WA_URL = (process.env.WHATSAPP_URL || "http://127.0.0.1:4320").replace(/\/+$/, "");
@@ -19,7 +20,7 @@ export async function POST(req: Request) {
   try {
     const res = await fetch(`${WA_URL}/enviar`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...cabecalhosWhatsapp() },
       body: JSON.stringify({
         destino: body.telefone,
         texto: body.texto,

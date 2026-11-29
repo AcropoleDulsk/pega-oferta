@@ -10,7 +10,7 @@ export interface Usuario {
   criado_em: string;
 }
 
-const COOKIE_NOME = "po_sessao";
+export const COOKIE_NOME = "po_sessao";
 let authInit = false;
 
 function getSecret(): string {
@@ -180,9 +180,17 @@ export async function limparSessaoCookie() {
   jar.delete(COOKIE_NOME);
 }
 
-export async function usuarioAtual(): Promise<Usuario | null> {
-  const jar = await cookies();
-  const valor = jar.get(COOKIE_NOME)?.value;
+/** Confere a senha do usuario (usado para acoes destrutivas, como resetar a conta). */
+export function conferirSenhaUsuario(userId: string, senha: string): boolean {
+  const db = getDbAuth();
+  const row = db
+    .prepare("SELECT senha_hash FROM usuarios WHERE id = ? LIMIT 1")
+    .get(userId) as { senha_hash: string } | undefined;
+  return Boolean(row && senha && conferirSenha(senha, row.senha_hash));
+}
+
+/** Usuario dono do valor do cookie de sessao (sincrono: serve para o middleware e a /api/v1). */
+export function usuarioPorCookie(valor: string | null | undefined): Usuario | null {
   if (!valor) return null;
   const uid = lerTokenSessao(valor);
   if (!uid) return null;
@@ -191,4 +199,9 @@ export async function usuarioAtual(): Promise<Usuario | null> {
     .prepare("SELECT id, nome, operacao, email, criado_em FROM usuarios WHERE id = ? LIMIT 1")
     .get(uid) as Usuario | undefined;
   return row || null;
+}
+
+export async function usuarioAtual(): Promise<Usuario | null> {
+  const jar = await cookies();
+  return usuarioPorCookie(jar.get(COOKIE_NOME)?.value);
 }

@@ -14,6 +14,7 @@ import {
   Radio,
   Tag,
 } from "lucide-react";
+import { cabecalhosWhatsapp } from "@/lib/segredo-interno";
 
 export const dynamic = "force-dynamic";
 
@@ -30,9 +31,10 @@ async function checarWhatsAppBaileysConectado(): Promise<boolean> {
   try {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 500);
-    const r = await fetch("http://127.0.0.1:4320/status", {
+    const r = await fetch(`${(process.env.WHATSAPP_URL || "http://127.0.0.1:4320").replace(/\/+$/, "")}/status`, {
       signal: ctrl.signal,
       cache: "no-store",
+      headers: cabecalhosWhatsapp(),
     });
     clearTimeout(timer);
     if (!r.ok) return false;

@@ -309,6 +309,67 @@ export function converterLinkAfiliado(
   }
 }
 
+/** Links curtos da Shopee: a comissao vai para quem GEROU o link, e nao da pra saber quem foi so pelo endereco. */
+export function linkCurtoShopee(url: string): boolean {
+  try {
+    return /(^|\.)(s\.shopee\.com\.br|shope\.ee|shp\.ee)$/i.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * O link carrega a SUA tag? Confere o parametro de cada loja contra o que esta salvo na marca.
+ * Link curto s.shopee.com.br so conta quando a API oficial da Shopee esta ligada e o link original
+ * da oferta e o produto (expandido): ai foi a sua API que gerou o link curto, com a sua conta.
+ */
+export function linkComTagDoUsuario(
+  url: string | null | undefined,
+  marca: Pick<Marca, "amazon_tag" | "shopee_id" | "mercadolivre_tag" | "aliexpress_id"> | null | undefined,
+  opcoes: { shopeeApiAtiva: boolean; urlOriginal?: string | null }
+): boolean {
+  if (!url || !marca) return false;
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  const loja = detectarLoja(url);
+
+  if (loja === "amazon") {
+    const tag = tagValida(marca.amazon_tag);
+    return Boolean(tag) && u.searchParams.get("tag") === tag;
+  }
+  if (loja === "mercadolivre") {
+    const t = lerTagMercadoLivre(marca.mercadolivre_tag);
+    return t.completa && u.searchParams.get("matt_word") === t.word && u.searchParams.get("matt_tool") === t.tool;
+  }
+  if (loja === "shopee") {
+    if (linkCurtoShopee(url)) {
+      // Aceito so se a API oficial esta ligada E o produto original foi aberto (nao e o link curto de terceiro)
+      const original = (opcoes.urlOriginal || "").trim();
+      return (
+        opcoes.shopeeApiAtiva &&
+        /^s\.shopee\.com\.br$/i.test(u.hostname) &&
+        detectarLoja(original) === "shopee" &&
+        !linkCurtoShopee(original)
+      );
+    }
+    const id = tagValida(marca.shopee_id);
+    return Boolean(id) && u.searchParams.get("utm_source") === `an_${id}`;
+  }
+  if (loja === "aliexpress") {
+    const id = tagValida(marca.aliexpress_id);
+    return (
+      Boolean(id) &&
+      u.hostname === "s.click.aliexpress.com" &&
+      u.searchParams.get("aff_short_key") === id
+    );
+  }
+  return false;
+}
+
 export function formatarMoeda(valor: number): string {
   return new Intl.NumberFormat("pt-BR", {
     style: "currency",

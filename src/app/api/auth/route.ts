@@ -3,6 +3,7 @@ import {
   atualizarPerfilUsuario,
   atualizarSenhaUsuario,
   autenticarUsuario,
+  conferirSenhaUsuario,
   criarContaInicial,
   definirSessaoCookie,
   estaInstalado,
@@ -10,7 +11,7 @@ import {
   resetarContaLocal,
   usuarioAtual,
 } from "@/lib/auth";
-import { getConfigOperacao, salvarConfigOperacao } from "@/lib/db";
+import { getConfigOperacao } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
@@ -86,10 +87,6 @@ export async function POST(req: Request) {
   if (body.acao === "atualizar_perfil") {
     const u = await usuarioAtual();
     if (!u) {
-      if (body.operacao?.trim()) {
-        salvarConfigOperacao({ nome_vitrine: body.operacao.trim() });
-        return NextResponse.json({ ok: true, operacao: body.operacao.trim() });
-      }
       return NextResponse.json({ erro: "Faça login para editar a conta." }, { status: 401 });
     }
     try {
@@ -123,6 +120,14 @@ export async function POST(req: Request) {
   }
 
   if (body.acao === "resetar_conta") {
+    // Exige estar logado E a senha atual. Esqueceu a senha? No computador do painel: npm run resetar-conta
+    const u = await usuarioAtual();
+    if (!u) {
+      return NextResponse.json({ erro: "Faça login para resetar a conta." }, { status: 401 });
+    }
+    if (!conferirSenhaUsuario(u.id, body.senha_atual || "")) {
+      return NextResponse.json({ erro: "Senha atual incorreta." }, { status: 400 });
+    }
     resetarContaLocal();
     await limparSessaoCookie();
     return NextResponse.json({ ok: true });

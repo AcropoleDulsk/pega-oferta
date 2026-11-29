@@ -13,7 +13,9 @@
  * - POST /enviar           -> envia texto (ou foto + legenda) pela instancia escolhida
  */
 import http from "node:http";
+import crypto from "node:crypto";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
 import makeWASocket, {
@@ -29,11 +31,58 @@ import QRCode from "qrcode";
 
 const HOST = process.env.WHATSAPP_HOST || "127.0.0.1";
 const PORT = Number(process.env.WHATSAPP_PORT) || 4320;
-const TOKEN = process.env.WHATSAPP_TOKEN || "";
 const APP_URL = (process.env.APP_URL || "http://127.0.0.1:3000").replace(/\/+$/, "");
 const ESPELHO_FILE = path.resolve(process.cwd(), ".espelho.json");
 const INSTANCIAS_FILE = path.resolve(process.cwd(), ".instancias.json");
 const CACHE_GRUPOS_TTL_MS = 5 * 60_000;
+
+/**
+ * Segredo compartilhado com o painel (dados/segredo-interno na raiz do projeto).
+ * Autentica os pedidos que chegam aqui e as chamadas que este servico faz ao painel.
+ */
+function lerSegredoInterno(): string {
+  const doEnv = (process.env.PEGA_SEGREDO_INTERNO || "").trim();
+  if (doEnv) return doEnv;
+  const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+  const dir = process.env.PEGA_DADOS_DIR || path.join(raiz, "dados");
+  fsSync.mkdirSync(dir, { recursive: true });
+  const arquivo = path.join(dir, "segredo-interno");
+  for (let i = 0; i < 5; i++) {
+    try {
+      const lido = fsSync.readFileSync(arquivo, "utf8").trim();
+      if (lido) return lido;
+    } catch {
+      /* ainda nao existe */
+    }
+    const novo = crypto.randomBytes(32).toString("hex");
+    const tmp = `${arquivo}.${process.pid}.${Date.now()}.tmp`;
+    try {
+      fsSync.writeFileSync(tmp, novo, { mode: 0o600 });
+      fsSync.linkSync(tmp, arquivo);
+      return novo;
+    } catch {
+      /* outro processo criou antes */
+    } finally {
+      try {
+        fsSync.unlinkSync(tmp);
+      } catch {
+        /* ja removido */
+      }
+    }
+  }
+  throw new Error(`Nao foi possivel criar ${arquivo}`);
+}
+const SEGREDO_INTERNO = lerSegredoInterno();
+// Token exigido de quem chama este servico: WHATSAPP_TOKEN, ou o segredo interno (padrao).
+const TOKEN = (process.env.WHATSAPP_TOKEN || "").trim() || SEGREDO_INTERNO;
+const CABECALHOS_PAINEL = { "Content-Type": "application/json", "x-pega-segredo": SEGREDO_INTERNO };
+
+function tokenConfere(recebido: string | string[] | undefined): boolean {
+  if (typeof recebido !== "string" || !recebido) return false;
+  const a = crypto.createHash("sha256").update(recebido).digest();
+  const b = crypto.createHash("sha256").update(TOKEN).digest();
+  return crypto.timingSafeEqual(a, b);
+}
 
 type Estado = "desconectado" | "aguardando_qr" | "reconectando" | "conectado";
 
@@ -194,7 +243,7 @@ async function processarMensagemGrupoEspelhado(item: MsgCache) {
   if (pareceExpirado || pareceAcabando) {
     fetch(`${APP_URL}/api/cupons/status-auto`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: CABECALHOS_PAINEL,
       body: JSON.stringify({
         texto,
         status: pareceExpirado ? "expirado" : "acabando",
@@ -211,10 +260,7 @@ async function processarMensagemGrupoEspelhado(item: MsgCache) {
   if (temLink) {
     await fetch(`${APP_URL}/api/v1/ofertas`, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-pega-interno": "1",
-      },
+      headers: CABECALHOS_PAINEL,
       body: JSON.stringify({
         texto,
         disparar: false,
@@ -227,7 +273,7 @@ async function processarMensagemGrupoEspelhado(item: MsgCache) {
   if (temPistaCupom) {
     await fetch(`${APP_URL}/api/cupons/capturar`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: CABECALHOS_PAINEL,
       body: JSON.stringify({
         texto,
         origem_label: origemLabel,
@@ -453,7 +499,7 @@ async function conectarInstancia(id = "principal", nome?: string) {
             if (telefone) {
               fetch(`${APP_URL}/api/crm/auto`, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers: CABECALHOS_PAINEL,
                 body: JSON.stringify({
                   telefone,
                   nome: msg.pushName || "",
@@ -517,8 +563,14 @@ function responder(res: http.ServerResponse, status: number, dados: unknown) {
 }
 
 const server = http.createServer(async (req, res) => {
-  if (TOKEN && req.headers["x-whatsapp-token"] !== TOKEN) {
+  if (!tokenConfere(req.headers["x-whatsapp-token"])) {
     return responder(res, 401, { erro: "Token invalido." });
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") {
+    const tipo = String(req.headers["content-type"] || "").toLowerCase();
+    if (tipo && !tipo.startsWith("application/json")) {
+      return responder(res, 415, { erro: "Envie o corpo como application/json." });
+    }
   }
 
   const urlObj = new URL(req.url || "/", `http://${HOST}:${PORT}`);
