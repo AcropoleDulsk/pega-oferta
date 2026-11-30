@@ -32,9 +32,13 @@ function parseNumeroBR(str: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-/** Valores que nao sao o preco do produto: parcela, frete, minimo de compra, cashback. */
+/**
+ * Valores que nao sao o preco do produto: parcela, frete, minimo de compra, cashback.
+ * Frete so leva o valor colado nele ("frete R$ 15", "frete: R$ 15", "frete de R$ 15"). Qualquer outra
+ * palavra no meio ("frete gratis por R$ 99") e o preco do produto e fica.
+ */
 const VALOR_QUE_NAO_E_PRECO =
-  /(?:\d{1,2}\s*x\s*(?:de\s*)?|parcelas?\s+de\s*|frete[^\n]{0,25}?|acima\s+de\s*|compras?\s+(?:a\s+partir\s+)?de\s*|m[ií]nimo\s+(?:de\s*)?|cashback\s+(?:de\s*)?|economi[az]e?\s+(?:de\s*)?)R\$\s*[\d.,]+/gi;
+  /(?:\d{1,2}\s*x\s*(?:de\s*)?|parcelas?\s+de\s*|frete\s*(?:fixo\s*)?(?:[:=-]\s*|de\s+|custa\s+|sai\s+(?:a\s+|por\s+)?)?|acima\s+de\s*|compras?\s+(?:a\s+partir\s+)?de\s*|m[ií]nimo\s+(?:de\s*)?|cashback\s+(?:de\s*)?|economi[az]e?\s+(?:de\s*)?)R\$\s*[\d.,]+/gi;
 
 const RE_VALOR = /R\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)/i;
 

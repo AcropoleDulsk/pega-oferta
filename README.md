@@ -8,6 +8,14 @@
 <p align="center">Grupo de ofertas no piloto automático: garimpa, troca o link pela sua tag e dispara no WhatsApp.</p>
 
 
+## 💰 Preço certo com "frete grátis" na mensagem (v1.2.4)
+
+- ✅ **"Frete grátis por R$ 99,90" e "Frete grátis! Apenas R$ 49,90" agora saem com o preço.** Antes, o primeiro valor depois da palavra "frete" era descartado como se fosse o frete, e a oferta ficava sem preço.
+- ✅ **"De R$ 199,90 com frete grátis por R$ 99,90"** saía com R$ 199,90 como preço atual. Agora sai R$ 99,90, de R$ 199,90 (-50%).
+- ℹ️ O valor do frete continua fora do preço quando vem colado nele: "frete R$ 15", "frete: R$ 15", "frete de R$ 15".
+
+Vale para as mensagens lidas e para a coleta das fontes. **Como atualizar (o banco não é mexido):** [Como atualizar sem perder nada](#como-atualizar-sem-perder-nada).
+
 ## 🧪 Modo teste em todo envio e mensagens certas no grupo (v1.2.3)
 
 Com o modo teste ligado, alguns envios ainda saíam de verdade. Corrigido: **agora nada sai pro WhatsApp com o modo teste ligado**, e o envio fica registrado como simulado. Valia para:
