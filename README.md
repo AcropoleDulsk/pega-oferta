@@ -50,6 +50,8 @@ Segurança:
 
 **Como atualizar (o banco não é mexido):** [Como atualizar sem perder nada](#como-atualizar-sem-perder-nada).
 
+Valeu de novo ao [@robsonrogerio](https://x.com/robsonrogerio) pelo relato.
+
 ## 🛡️ Atualização de segurança: trava anti-ban e links (v1.2.2)
 
 - ✅ **O "Intervalo (seg)" agora vale de verdade.** Antes o valor era salvo mas ignorado. Agora o sistema espera o intervalo entre um envio e outro, em todos os grupos.
