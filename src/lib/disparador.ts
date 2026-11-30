@@ -40,26 +40,68 @@ function motivoBloqueioLink(oferta: Oferta, marca: Marca | undefined): string | 
 const MSG_LINK_AGREGADOR =
   "Essa oferta nao tem link oficial de loja (Amazon, Mercado Livre, Shopee ou AliExpress). Ela foi bloqueada para nao postar link sem a sua comissao.";
 
+/** Fuso das travas. O servidor (ex.: Docker) costuma rodar em UTC; o horario do painel e o do Brasil. */
+const FUSO = process.env.PEGA_FUSO || "America/Sao_Paulo";
+
+/** Hora, minuto e segundo de agora no fuso das travas. */
+function relogioNoFuso(): { h: number; m: number; s: number } {
+  try {
+    const partes = new Intl.DateTimeFormat("en-GB", {
+      timeZone: FUSO,
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date());
+    const v = (t: string) => Number(partes.find((p) => p.type === t)?.value) || 0;
+    return { h: v("hour") % 24, m: v("minute"), s: v("second") };
+  } catch {
+    const d = new Date();
+    return { h: d.getHours(), m: d.getMinutes(), s: d.getSeconds() };
+  }
+}
+
+/** Meia-noite de hoje (no fuso das travas), em ISO, para contar os envios do dia. */
+export function inicioDoDiaISO(): string {
+  const { h, m, s } = relogioNoFuso();
+  const agora = Date.now();
+  const desde = ((h * 60 + m) * 60 + s) * 1000 + (agora % 1000);
+  return new Date(agora - desde).toISOString();
+}
+
+function minutosDe(hhmm: string, padrao: number): number {
+  const m = /^(\d{1,2}):(\d{2})$/.exec((hhmm || "").trim());
+  if (!m) return padrao;
+  return Math.min(23, Number(m[1])) * 60 + Math.min(59, Number(m[2]));
+}
+
+/** Dentro da janela de envio? Aceita janela que vira a meia-noite (ex.: 18:00–02:00). */
 function dentroDaJanela(inicio: string, fim: string): boolean {
-  const agora = new Date();
-  const minAtual = agora.getHours() * 60 + agora.getMinutes();
-  const [hi, mi] = inicio.split(":").map(Number);
-  const [hf, mf] = fim.split(":").map(Number);
-  const minInicio = (hi || 0) * 60 + (mi || 0);
-  const minFim = (hf || 23) * 60 + (mf || 59);
-  return minAtual >= minInicio && minAtual <= minFim;
+  const { h, m } = relogioNoFuso();
+  const atual = h * 60 + m;
+  const ini = minutosDe(inicio, 0);
+  const fi = minutosDe(fim, 23 * 60 + 59);
+  if (ini === fi) return true;
+  return ini < fi ? atual >= ini && atual < fi : atual >= ini || atual < fi;
 }
 
 function contarEnviosHoje(): number {
-  const db = getDb();
-  const inicioHoje = new Date();
-  inicioHoje.setHours(0, 0, 0, 0);
-  const row = db
-    .prepare(
-      "SELECT COUNT(*) as total FROM envios WHERE status IN ('enviado', 'simulado') AND criado_em >= ?"
-    )
-    .get(inicioHoje.toISOString()) as { total: number };
+  const row = getDb()
+    .prepare("SELECT COUNT(*) as total FROM envios WHERE status IN ('enviado', 'simulado') AND criado_em >= ?")
+    .get(inicioDoDiaISO()) as { total: number };
   return row.total;
+}
+
+/** Segundos que ainda faltam para respeitar o intervalo minimo entre envios (0 = pode enviar). */
+function segundosParaProximoEnvio(intervaloSeg: number): number {
+  if (!(intervaloSeg > 0)) return 0;
+  const row = getDb()
+    .prepare("SELECT MAX(criado_em) as ultimo FROM envios WHERE status IN ('enviado', 'simulado')")
+    .get() as { ultimo: string | null };
+  const ultimo = row?.ultimo ? Date.parse(row.ultimo) : 0;
+  if (!ultimo) return 0;
+  const falta = intervaloSeg * 1000 - (Date.now() - ultimo);
+  return falta > 0 ? Math.ceil(falta / 1000) : 0;
 }
 
 async function enviarParaConexao(
@@ -325,8 +367,8 @@ export async function dispararOferta(
   };
 }
 
-/** Trava anti-ban (limite diario + janela de horario). Devolve o bloqueio ou null se pode enviar. */
-function checarTravas(ofertaId: string, mensagem: string): ResultadoDisparo | null {
+/** Trava anti-ban (limite diario + janela de horario + intervalo entre envios). Devolve o bloqueio ou null. */
+export function checarTravas(ofertaId: string, mensagem: string): ResultadoDisparo | null {
   const db = getDb();
   const cfg = getConfigOperacao();
   const bloquear = (destino: string, detalhe: string): ResultadoDisparo => {
@@ -340,6 +382,17 @@ function checarTravas(ofertaId: string, mensagem: string): ResultadoDisparo | nu
   }
   if (!dentroDaJanela(cfg.horario_inicio, cfg.horario_fim)) {
     return bloquear("horario", `Fora da janela de envio (${cfg.horario_inicio}–${cfg.horario_fim}).`);
+  }
+  const falta = segundosParaProximoEnvio(cfg.intervalo_segundos);
+  if (falta > 0) {
+    // Nao grava no historico: o relogio tenta de novo sozinho e isso encheria o log.
+    return {
+      ok: false,
+      status: "bloqueado",
+      detalhe: `Intervalo de ${cfg.intervalo_segundos}s entre envios: faltam ${falta}s.`,
+      mensagem,
+      enviosCriados: 0,
+    };
   }
   return null;
 }
@@ -389,7 +442,16 @@ export async function dispararOfertaEmGrupos(
 
   const agora = Date.now();
   const resultados: ResultadoDisparoGrupos["resultados"] = [];
+  // Com as travas ligadas, um disparo pra varios grupos nao passa do limite do dia.
+  const vagas = opcoes.ignorarTravas
+    ? destinos.length
+    : Math.max(0, getConfigOperacao().limite_diario - contarEnviosHoje());
+  let usados = 0;
   for (const destino of destinos) {
+    if (usados >= vagas) {
+      resultados.push({ destino, ok: false, erro: "Limite diario de envios atingido." });
+      continue;
+    }
     const chave = `${oferta.id}::${destino}`;
     if (agora - (enviosGrupoRecentes.get(chave) || 0) < 8000) {
       resultados.push({ destino, ok: true, ignorado_duplicado: true });
@@ -409,6 +471,7 @@ export async function dispararOfertaEmGrupos(
       });
       const d = (await res.json().catch(() => ({}))) as { ok?: boolean; erro?: string };
       const ok = Boolean(res.ok && d.ok);
+      if (ok) usados++;
       resultados.push({ destino, ok, erro: d.erro });
       db.prepare(
         "INSERT INTO envios (id, oferta_id, conexao_id, canal, destino, status, detalhe, mensagem, criado_em) VALUES (?, ?, NULL, 'whatsapp_baileys', ?, ?, ?, ?, ?)"

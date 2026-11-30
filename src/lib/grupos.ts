@@ -1,7 +1,7 @@
 import { gerarId, getConfigOperacao } from "./db";
 import { getDbV4, salvarConfigAutomacao } from "./db-v4";
 import { FONTES_GERAIS, NICHOS, NICHOS_POR_ID, classificarNichos, lerListaNichos } from "./nichos";
-import { dispararOfertaEmGrupos } from "./disparador";
+import { checarTravas, dispararOfertaEmGrupos, inicioDoDiaISO } from "./disparador";
 import { detectarLoja, ehLojaOficial, linkDeLojaOficial, type LojaOficial } from "./afiliado";
 import { formatarMensagemOferta } from "./parser";
 
@@ -534,7 +534,13 @@ export function moverNaEsteira(jid: string, ofertaId: string, para: "fila" | "de
     .run(jid, ofertaId, para, para === "descartada" ? "Descartada por você" : "", new Date().toISOString(), new Date().toISOString());
 }
 
-async function enviarUma(g: GrupoAuto, ofertaId: string): Promise<{ ok: boolean; parar: boolean; detalhe: string }> {
+/** A trava so pediu pra esperar o intervalo entre envios: tenta de novo na proxima volta do relogio. */
+const RE_ESPERA_INTERVALO = /^Intervalo de \d+s entre envios/;
+
+async function enviarUma(
+  g: GrupoAuto,
+  ofertaId: string
+): Promise<{ ok: boolean; parar: boolean; detalhe: string; esperando?: boolean }> {
   const db = getDbGrupos();
   const agora = new Date().toISOString();
   const marcar = (status: StatusNaEsteira, motivo = "") =>
@@ -550,6 +556,11 @@ async function enviarUma(g: GrupoAuto, ofertaId: string): Promise<{ ok: boolean;
   if (getConfigOperacao().modo_teste) {
     const oferta = db.prepare("SELECT * FROM ofertas WHERE id = ?").get(ofertaId) as never;
     const marca = db.prepare("SELECT template_mensagem FROM marcas LIMIT 1").get() as { template_mensagem: string };
+    // Simulacao segue as mesmas travas do envio de verdade (senao o teste nao mostra o ritmo real)
+    const trava = checarTravas(ofertaId, formatarMensagemOferta(oferta, marca?.template_mensagem || ""));
+    if (trava) {
+      return { ok: false, parar: true, detalhe: trava.detalhe, esperando: RE_ESPERA_INTERVALO.test(trava.detalhe) };
+    }
     db.prepare(
       "INSERT INTO envios (id, oferta_id, conexao_id, canal, destino, status, detalhe, mensagem, criado_em) VALUES (?, ?, NULL, 'whatsapp_baileys', ?, 'simulado', ?, ?, ?)"
     ).run(
@@ -580,8 +591,9 @@ async function enviarUma(g: GrupoAuto, ofertaId: string): Promise<{ ok: boolean;
     marcar("descartada", MOTIVO_SEM_TAG);
     return { ok: false, parar: false, detalhe: r.detalhe };
   }
-  // Horario, limite do dia ou WhatsApp fora: a oferta fica na fila e tenta depois
-  return { ok: false, parar: true, detalhe: r?.detalhe || "Falha no envio" };
+  // Horario, limite do dia, intervalo ou WhatsApp fora: a oferta fica na fila e tenta depois
+  const detalhe = r?.detalhe || "Falha no envio";
+  return { ok: false, parar: true, detalhe, esperando: RE_ESPERA_INTERVALO.test(detalhe) };
 }
 
 /** Manda agora: uma oferta especifica ou as proximas N da fila do grupo. */
@@ -605,14 +617,21 @@ export async function enviarDoGrupo(
           .all(jid, Math.max(1, opcoes.quantidade ?? g.por_ciclo)) as Array<{ oferta_id: string }>
       ).map((r) => r.oferta_id);
   let enviadas = 0;
+  let esperando = false;
   let detalhe = ids.length ? "" : "A fila desse grupo está vazia.";
   for (const id of ids) {
     const r = await enviarUma(g, id);
     if (r.ok) enviadas++;
     detalhe = r.detalhe;
-    if (r.parar) break;
+    if (r.parar) {
+      esperando = Boolean(r.esperando);
+      break;
+    }
   }
-  db.prepare("UPDATE grupos_auto SET ultimo_envio = ? WHERE jid = ?").run(new Date().toISOString(), jid);
+  // Barrado so pelo intervalo e nada saiu: nao conta como rodada, tenta de novo assim que liberar.
+  if (enviadas > 0 || !esperando) {
+    db.prepare("UPDATE grupos_auto SET ultimo_envio = ? WHERE jid = ?").run(new Date().toISOString(), jid);
+  }
   return { enviadas, detalhe };
 }
 
@@ -650,14 +669,13 @@ export interface ResumoGrupo {
 export function resumoDosGrupos(): ResumoGrupo[] {
   const db = getDbGrupos();
   triarTodos();
-  const inicioHoje = new Date();
-  inicioHoje.setHours(0, 0, 0, 0);
+  const inicioHoje = inicioDoDiaISO();
   return listarGrupos().map((g) => ({
     jid: g.jid,
     postadas_hoje: (
       db
         .prepare("SELECT COUNT(*) as n FROM envios WHERE destino = ? AND status IN ('enviado', 'simulado') AND criado_em >= ?")
-        .get(g.jid, inicioHoje.toISOString()) as { n: number }
+        .get(g.jid, inicioHoje) as { n: number }
     ).n,
     na_fila: (
       db

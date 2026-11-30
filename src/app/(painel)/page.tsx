@@ -1,3 +1,4 @@
+import { inicioDoDiaISO } from "@/lib/disparador";
 import Link from "next/link";
 import { getConfigOperacao, getDb, type Conexao, type Fonte, type Marca, type Oferta } from "@/lib/db";
 import { getDbV3, type CrmContato } from "@/lib/db-v3";
@@ -74,9 +75,7 @@ export default async function InicioPage() {
     .prepare("SELECT * FROM conexoes WHERE ativa = 1")
     .all() as unknown as Conexao[];
 
-  const inicioHoje = new Date();
-  inicioHoje.setHours(0, 0, 0, 0);
-  const inicioHojeIso = inicioHoje.toISOString();
+  const inicioHojeIso = inicioDoDiaISO();
 
   const enviosHoje = (
     db

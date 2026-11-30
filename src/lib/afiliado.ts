@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { EnderecoBloqueado, fetchSeguro } from "./rede-segura";
 import type { Marca } from "./db";
 
 export type LojaDetectada =
@@ -35,12 +36,37 @@ function hostDoLink(urlStr: string): string {
   }
 }
 
-/** Site da loja de verdade (onde fica a pagina do produto), em qualquer pais. */
+/**
+ * Dominios reais de cada loja (lista fixa). Nada de "amazon.<qualquer coisa>": amazon.zz ou
+ * shopee.xyz podem ser registrados por qualquer um e nao sao loja oficial.
+ */
+const DOMINIOS_LOJA: Record<LojaOficial, readonly string[]> = {
+  amazon: [
+    "amazon.com", "amazon.com.br", "amazon.ca", "amazon.com.mx", "amazon.co.uk", "amazon.de",
+    "amazon.fr", "amazon.it", "amazon.es", "amazon.nl", "amazon.se", "amazon.pl", "amazon.com.be",
+    "amazon.com.tr", "amazon.ae", "amazon.sa", "amazon.eg", "amazon.in", "amazon.co.jp",
+    "amazon.sg", "amazon.com.au", "amazon.cn", "amazon.ie",
+  ],
+  mercadolivre: [
+    "mercadolivre.com.br", "mercadolivre.com", "mercadolibre.com", "mercadolibre.com.ar",
+    "mercadolibre.com.mx", "mercadolibre.cl", "mercadolibre.com.co", "mercadolibre.com.pe",
+    "mercadolibre.com.uy", "mercadolibre.com.ve", "mercadolibre.com.ec", "mercadolibre.com.bo",
+    "mercadolibre.com.py", "mercadolibre.co.cr", "mercadolibre.com.do", "mercadolibre.com.pa",
+    "mercadolibre.com.gt", "mercadolibre.com.hn", "mercadolibre.com.ni", "mercadolibre.com.sv",
+  ],
+  shopee: [
+    "shopee.com.br", "shopee.com", "shopee.com.mx", "shopee.com.co", "shopee.cl", "shopee.co.id",
+    "shopee.com.my", "shopee.ph", "shopee.sg", "shopee.co.th", "shopee.tw", "shopee.vn",
+  ],
+  aliexpress: ["aliexpress.com", "aliexpress.us", "aliexpress.ru"],
+};
+
+/** Site da loja de verdade (onde fica a pagina do produto): o dominio oficial ou um subdominio dele. */
 function hostDeLoja(host: string): LojaOficial | null {
-  if (/(^|\.)amazon\.(com|com\.br|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$/.test(host)) return "amazon";
-  if (/(^|\.)mercadoli[vb]re\.com(\.[a-z]{2})?$/.test(host)) return "mercadolivre";
-  if (/(^|\.)shopee\.(com|com\.[a-z]{2}|[a-z]{2}|co\.[a-z]{2})$/.test(host)) return "shopee";
-  if (/(^|\.)aliexpress\.(com|us|ru)$/.test(host)) return "aliexpress";
+  const h = host.replace(/\.$/, "");
+  for (const loja of LOJAS_OFICIAIS) {
+    if (DOMINIOS_LOJA[loja].some((d) => h === d || h.endsWith(`.${d}`))) return loja;
+  }
   return null;
 }
 
@@ -119,7 +145,7 @@ async function abrir(url: string): Promise<{ status: number; local: string; html
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 10000);
-      const res = await fetch(url, {
+      const res = await fetchSeguro(url, {
         method: "GET",
         redirect: "manual",
         signal: controller.signal,
@@ -131,7 +157,8 @@ async function abrir(url: string): Promise<{ status: number; local: string; html
       }
       clearTimeout(timer);
       return { status: res.status, local: res.headers.get("location") || "", html };
-    } catch {
+    } catch (e) {
+      if (e instanceof EnderecoBloqueado) return null;
       /* tenta mais uma vez */
     }
   }

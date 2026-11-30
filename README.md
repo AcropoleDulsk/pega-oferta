@@ -8,6 +8,20 @@
 <p align="center">Grupo de ofertas no piloto automático: garimpa, troca o link pela sua tag e dispara no WhatsApp.</p>
 
 
+## 🛡️ Atualização de segurança: trava anti-ban e links (v1.2.2)
+
+- ✅ **O "Intervalo (seg)" agora vale de verdade.** Antes o valor era salvo mas ignorado. Agora o sistema espera o intervalo entre um envio e outro, em todos os grupos.
+- ✅ **Janela de horário no fuso de Brasília.** Em servidor/Docker em UTC, "09:00–23:00" virava 06:00–20:00. O limite diário também zera à meia-noite de Brasília. Outro fuso: `PEGA_FUSO` no `.env`.
+- ✅ **Modo simulação segue as mesmas travas** e um disparo para vários grupos não passa do limite diário. Janela que vira a meia-noite (ex.: 18:00–02:00) funciona.
+- 🔒 **Só domínio real de loja conta como oficial** (lista fixa). `amazon.zz`, `shopee.xyz` e parecidos são barrados.
+- 🔒 **O servidor não acessa mais endereço local ou de rede interna** (127.0.0.1, 192.168.x.x, 169.254.169.254...) vindo de link de mensagem ou foto de oferta, nem depois de redirecionamento.
+
+ℹ️ O botão de envio manual na Esteira continua passando por cima das travas: é você decidindo na hora.
+
+**Como atualizar (o banco não é mexido):** o mesmo de sempre, veja [Como atualizar sem perder nada](#como-atualizar-sem-perder-nada).
+
+Valeu de novo ao [@robsonrogerio](https://x.com/robsonrogerio) e ao [@ottomktdigital](https://x.com/ottomktdigital) pelos relatos.
+
 ## 🚨 Atualização importante: grupos espelhados (v1.2.1)
 
 Quem espelha grupo de WhatsApp (Modo Rataria) estava vendo quase todas as ofertas caírem em **"Não combinaram"**, e o grupo parava de enviar. Corrigido:
