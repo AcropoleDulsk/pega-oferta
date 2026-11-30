@@ -43,6 +43,7 @@ export default function PassoOnboardingPage() {
   const [shopeeId, setShopeeId] = useState("");
   const [salvandoTags, setSalvandoTags] = useState(false);
   const [tagsSalvas, setTagsSalvas] = useState(false);
+  const [erroTags, setErroTags] = useState("");
 
   // Estado Fontes
   const [fontesAtivas, setFontesAtivas] = useState(0);
@@ -117,7 +118,7 @@ export default function PassoOnboardingPage() {
     if (!marcaId) return;
     setSalvandoTags(true);
     try {
-      await fetch(`/api/marcas/${marcaId}`, {
+      const res = await fetch(`/api/marcas/${marcaId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -126,6 +127,13 @@ export default function PassoOnboardingPage() {
           shopee_id: shopeeId.trim(),
         }),
       });
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { erro?: string };
+        setErroTags(d.erro || "Não foi possível salvar as tags.");
+        setTagsSalvas(false);
+        return;
+      }
+      setErroTags("");
       setTagsSalvas(true);
     } finally {
       setSalvandoTags(false);
@@ -307,6 +315,7 @@ export default function PassoOnboardingPage() {
                     className="campo font-mono text-sm"
                   />
                 </div>
+                {erroTags && <p className="text-sm font-semibold text-fogo">{erroTags}</p>}
                 <button
                   type="submit"
                   disabled={salvandoTags}

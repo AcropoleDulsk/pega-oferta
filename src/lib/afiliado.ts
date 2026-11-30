@@ -364,7 +364,22 @@ export function lerTagMercadoLivre(valor?: string | null): {
   } else {
     word = limpa;
   }
+  // Link colado no lugar da tag (ex.: a vitrine .../social/perfil) virava matt_word=https:
+  // so vale usuario de afiliado de verdade e ID numerico.
+  if (!/^[A-Za-z0-9._-]{2,60}$/.test(word)) word = "";
+  if (!/^\d{3,20}$/.test(tool)) tool = "";
   return { word, tool, completa: Boolean(word && tool) };
+}
+
+/** Mensagem pro usuario quando o que ele colou nao serve como tag do Mercado Livre (null = ok). */
+export function erroTagMercadoLivre(valor?: string | null): string | null {
+  const bruto = (valor || "").trim();
+  if (!bruto || !tagValida(bruto)) return null;
+  if (lerTagMercadoLivre(bruto).completa) return null;
+  if (/\/social\//i.test(bruto) && !/matt_(word|tool)=/i.test(bruto)) {
+    return "Esse é o link da sua vitrine do Mercado Livre, não a sua tag. No Gerador de Links do ML, gere o link de um produto, abra e cole aqui a URL longa (com matt_word= e matt_tool=), ou digite usuario:ID.";
+  }
+  return "Tag do Mercado Livre incompleta ou inválida. Precisa do usuário (matt_word) e do ID numérico (matt_tool): cole a URL longa do Gerador de Links ou digite usuario:ID.";
 }
 
 /** Formato salvo no banco: "usuario:id". */

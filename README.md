@@ -13,6 +13,7 @@
 - ✅ **O "Intervalo (seg)" agora vale de verdade.** Antes o valor era salvo mas ignorado. Agora o sistema espera o intervalo entre um envio e outro, em todos os grupos.
 - ✅ **Janela de horário no fuso de Brasília.** Em servidor/Docker em UTC, "09:00–23:00" virava 06:00–20:00. O limite diário também zera à meia-noite de Brasília. Outro fuso: `PEGA_FUSO` no `.env`.
 - ✅ **Modo simulação segue as mesmas travas** e um disparo para vários grupos não passa do limite diário. Janela que vira a meia-noite (ex.: 18:00–02:00) funciona.
+- 🔒 **Tag do Mercado Livre colada errado não passa mais.** Quem colou o link da vitrine (`.../social/seuperfil`) no campo da tag estava postando com `matt_word=https` (sem comissão). Agora o painel avisa na hora de salvar, e essas ofertas ficam fora da fila até a tag ser corrigida. **Confira a sua em Contas de Afiliado:** precisa ser `usuario:ID` ou a URL longa do Gerador de Links (com `matt_word=` e `matt_tool=`).
 - 🔒 **Só domínio real de loja conta como oficial** (lista fixa). `amazon.zz`, `shopee.xyz` e parecidos são barrados.
 - 🔒 **O servidor não acessa mais endereço local ou de rede interna** (127.0.0.1, 192.168.x.x, 169.254.169.254...) vindo de link de mensagem ou foto de oferta, nem depois de redirecionamento.
 
