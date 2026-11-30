@@ -1,7 +1,7 @@
-import { gerarId, getConfigOperacao } from "./db";
+import { gerarId, getConfigOperacao, expirarOfertasAntigas } from "./db";
 import { getDbV4, salvarConfigAutomacao } from "./db-v4";
 import { FONTES_GERAIS, NICHOS, NICHOS_POR_ID, classificarNichos, lerListaNichos } from "./nichos";
-import { checarTravas, dispararOfertaEmGrupos, inicioDoDiaISO } from "./disparador";
+import { dispararOfertaEmGrupos, inicioDoDiaISO } from "./disparador";
 import { detectarLoja, ehLojaOficial, linkDeLojaOficial, type LojaOficial } from "./afiliado";
 import { formatarMensagemOferta } from "./parser";
 
@@ -553,31 +553,14 @@ async function enviarUma(
       )
       .run(g.jid, ofertaId, status, motivo, agora, agora);
 
-  if (getConfigOperacao().modo_teste) {
-    const oferta = db.prepare("SELECT * FROM ofertas WHERE id = ?").get(ofertaId) as never;
-    const marca = db.prepare("SELECT template_mensagem FROM marcas LIMIT 1").get() as { template_mensagem: string };
-    // Simulacao segue as mesmas travas do envio de verdade (senao o teste nao mostra o ritmo real)
-    const trava = checarTravas(ofertaId, formatarMensagemOferta(oferta, marca?.template_mensagem || ""));
-    if (trava) {
-      return { ok: false, parar: true, detalhe: trava.detalhe, esperando: RE_ESPERA_INTERVALO.test(trava.detalhe) };
-    }
-    db.prepare(
-      "INSERT INTO envios (id, oferta_id, conexao_id, canal, destino, status, detalhe, mensagem, criado_em) VALUES (?, ?, NULL, 'whatsapp_baileys', ?, 'simulado', ?, ?, ?)"
-    ).run(
-      gerarId("env"),
-      ofertaId,
-      g.jid,
-      "Modo simulacao: nada foi enviado de verdade.",
-      formatarMensagemOferta(oferta, marca?.template_mensagem || ""),
-      agora
-    );
-    db.prepare("UPDATE ofertas SET status = 'enviada', enviada_em = ? WHERE id = ?").run(agora, ofertaId);
-    marcar("enviada");
-    return { ok: true, parar: false, detalhe: "Simulado" };
-  }
-
+  // Mesmo caminho no modo teste e no de verdade: confere link e tag, aplica as travas e,
+  // no modo teste, so registra como simulado.
   const r = await dispararOfertaEmGrupos(ofertaId, [g.jid], { instancia: g.instancia || undefined });
-  if (r?.enviados) {
+  if (!r) {
+    marcar("descartada", "Oferta apagada");
+    return { ok: false, parar: false, detalhe: "Oferta nao encontrada." };
+  }
+  if (r.enviados) {
     marcar("enviada");
     return { ok: true, parar: false, detalhe: r.detalhe };
   }
@@ -605,16 +588,20 @@ export async function enviarDoGrupo(
   const g = grupoPorJid(jid);
   if (!g) return { enviadas: 0, detalhe: "Grupo nao encontrado." };
   triarGrupo(jid);
+  // Oferta mais velha que o "expirar ofertas" nao sai da fila sozinha (o preco provavelmente ja mudou).
+  // Vale tambem pra oferta que ja foi pra outro grupo (status "enviada"), que a expiracao geral nao pega.
+  const horas = Number(getConfigOperacao().expirar_ofertas_horas) || 0;
+  const desde = horas > 0 ? new Date(Date.now() - horas * 3600_000).toISOString() : "";
   const ids = opcoes.ofertaId
     ? [opcoes.ofertaId]
     : (
         db
           .prepare(
             `SELECT x.oferta_id FROM grupo_esteira x JOIN ofertas o ON o.id = x.oferta_id
-             WHERE x.jid = ? AND x.status = 'fila' AND o.status != 'descartada'
+             WHERE x.jid = ? AND x.status = 'fila' AND o.status != 'descartada' AND o.criado_em >= ?
              ORDER BY o.criado_em DESC LIMIT ?`
           )
-          .all(jid, Math.max(1, opcoes.quantidade ?? g.por_ciclo)) as Array<{ oferta_id: string }>
+          .all(jid, desde, Math.max(1, opcoes.quantidade ?? g.por_ciclo)) as Array<{ oferta_id: string }>
       ).map((r) => r.oferta_id);
   let enviadas = 0;
   let esperando = false;
@@ -644,6 +631,12 @@ export async function rodadaDeEnvios(): Promise<{ postadas: number; notas: strin
   let postadas = 0;
   const notas: string[] = [];
   try {
+    // Expira as ofertas velhas aqui tambem (antes so acontecia ao abrir a tela Ofertas)
+    try {
+      expirarOfertasAntigas();
+    } catch {
+      /* segue a rodada */
+    }
     triarTodos();
     for (const g of listarGrupos()) {
       if (!g.ativo || g.modo !== "auto") continue;

@@ -28,7 +28,7 @@ const MSG_SEM_SUA_TAG =
   "O link dessa oferta nao tem a SUA tag de afiliado (ou e um link curto gerado por outra pessoa). Ela foi bloqueada para nao postar sem a sua comissao. Confira suas tags em Afiliados.";
 
 /** Motivo para bloquear o envio, ou null se o link e de loja oficial e tem a sua tag. */
-function motivoBloqueioLink(oferta: Oferta, marca: Marca | undefined): string | null {
+export function motivoBloqueioLink(oferta: Oferta, marca: Marca | undefined): string | null {
   if (linkDeAgregador(oferta.url_afiliado)) return MSG_LINK_AGREGADOR;
   const comTag = linkComTagDoUsuario(oferta.url_afiliado, marca, {
     shopeeApiAtiva: Boolean(credenciaisShopee()),
@@ -39,6 +39,14 @@ function motivoBloqueioLink(oferta: Oferta, marca: Marca | undefined): string | 
 
 const MSG_LINK_AGREGADOR =
   "Essa oferta nao tem link oficial de loja (Amazon, Mercado Livre, Shopee ou AliExpress). Ela foi bloqueada para nao postar link sem a sua comissao.";
+
+/** Texto padrao de quando o modo teste segura um envio. */
+export const MSG_MODO_TESTE = "Modo teste ativo: nada foi enviado de verdade (registrado como simulado).";
+
+/** Modo teste ligado? Todo envio pro WhatsApp tem que perguntar isso antes de sair. */
+export function emModoTeste(): boolean {
+  return getConfigOperacao().modo_teste;
+}
 
 /** Fuso das travas. O servidor (ex.: Docker) costuma rodar em UTC; o horario do painel e o do Brasil. */
 const FUSO = process.env.PEGA_FUSO || "America/Sao_Paulo";
@@ -114,34 +122,26 @@ async function enviarParaConexao(
       if (!conexao.token || !conexao.destino) {
         return { ok: false, detalhe: "Token ou Chat ID do Telegram nao configurado." };
       }
-      const endpoint = imagemUrl
-        ? `https://api.telegram.org/bot${conexao.token}/sendPhoto`
-        : `https://api.telegram.org/bot${conexao.token}/sendMessage`;
-
-      const body = imagemUrl
-        ? {
-            chat_id: conexao.destino,
-            photo: imagemUrl,
-            caption: mensagem,
-            parse_mode: "Markdown",
-          }
-        : {
-            chat_id: conexao.destino,
-            text: mensagem,
-            parse_mode: "Markdown",
-            disable_web_page_preview: false,
-          };
-
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = (await res.json()) as { ok?: boolean; description?: string };
-      if (!res.ok || !data.ok) {
-        return { ok: false, detalhe: data.description || `Telegram HTTP ${res.status}` };
-      }
-      return { ok: true, detalhe: "Enviado via Telegram Bot API." };
+      // Legenda de foto no Telegram vai ate 1024 caracteres: passou disso, manda so o texto.
+      const comFoto = Boolean(imagemUrl) && mensagem.length <= 1024;
+      const enviarTelegram = async (markdown: boolean) => {
+        const endpoint = `https://api.telegram.org/bot${conexao.token}/${comFoto ? "sendPhoto" : "sendMessage"}`;
+        const body: Record<string, unknown> = comFoto
+          ? { chat_id: conexao.destino, photo: imagemUrl, caption: mensagem }
+          : { chat_id: conexao.destino, text: mensagem, disable_web_page_preview: false };
+        if (markdown) body.parse_mode = "Markdown";
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        });
+        const data = (await res.json().catch(() => ({}))) as { ok?: boolean; description?: string };
+        return { ok: Boolean(res.ok && data.ok), detalhe: data.description || `Telegram HTTP ${res.status}` };
+      };
+      let r = await enviarTelegram(true);
+      // "_" do link (matt_word, aff_short_key) quebra o Markdown: manda de novo sem formatacao
+      if (!r.ok && /parse entities/i.test(r.detalhe)) r = await enviarTelegram(false);
+      return r.ok ? { ok: true, detalhe: "Enviado via Telegram Bot API." } : { ok: false, detalhe: r.detalhe };
     }
 
     if (conexao.tipo === "whatsapp_evolution") {
@@ -273,8 +273,8 @@ export async function dispararOferta(
     return { ok: false, status: "erro", detalhe: bloqueioLink, mensagem, enviosCriados: 0 };
   }
 
-  // Travas de seguranca (anti-ban)
-  if (!ignorarTravas && !cfg.modo_teste) {
+  // Travas de seguranca (anti-ban). Valem no modo teste tambem, senao a simulacao nao mostra o ritmo real.
+  if (!ignorarTravas) {
     const bloqueio = checarTravas(oferta.id, mensagem);
     if (bloqueio) return bloqueio;
   }
@@ -402,7 +402,7 @@ const enviosGrupoRecentes = new Map<string, number>();
 
 export interface ResultadoDisparoGrupos {
   ok: boolean;
-  status: "enviado" | "erro" | "bloqueado";
+  status: "enviado" | "simulado" | "erro" | "bloqueado";
   detalhe: string;
   enviados: number;
   total: number;
@@ -447,9 +447,27 @@ export async function dispararOfertaEmGrupos(
     ? destinos.length
     : Math.max(0, getConfigOperacao().limite_diario - contarEnviosHoje());
   let usados = 0;
+  const modoTeste = getConfigOperacao().modo_teste;
   for (const destino of destinos) {
     if (usados >= vagas) {
       resultados.push({ destino, ok: false, erro: "Limite diario de envios atingido." });
+      continue;
+    }
+    // Com as travas ligadas, o intervalo entre envios vale entre um grupo e outro tambem
+    if (!opcoes.ignorarTravas && usados > 0) {
+      const falta = segundosParaProximoEnvio(getConfigOperacao().intervalo_segundos);
+      if (falta > 0) {
+        resultados.push({ destino, ok: false, erro: `Intervalo entre envios: tente esse grupo daqui a ${falta}s.` });
+        continue;
+      }
+    }
+    // Modo teste: registra como simulado e nao manda nada pro WhatsApp (vale pro clique manual tambem)
+    if (modoTeste) {
+      db.prepare(
+        "INSERT INTO envios (id, oferta_id, conexao_id, canal, destino, status, detalhe, mensagem, criado_em) VALUES (?, ?, NULL, 'whatsapp_baileys', ?, 'simulado', ?, ?, ?)"
+      ).run(gerarId("env"), oferta.id, destino, MSG_MODO_TESTE, mensagem, new Date().toISOString());
+      usados++;
+      resultados.push({ destino, ok: true });
       continue;
     }
     const chave = `${oferta.id}::${destino}`;
@@ -505,10 +523,12 @@ export async function dispararOfertaEmGrupos(
   return {
     ...base,
     ok: resultados.some((r) => r.ok),
-    status: enviados > 0 ? "enviado" : "erro",
+    status: enviados > 0 ? (modoTeste ? "simulado" : "enviado") : "erro",
     detalhe:
       enviados > 0
-        ? `Enviada em ${enviados} de ${destinos.length} grupo(s).`
+        ? modoTeste
+          ? `${MSG_MODO_TESTE} ${enviados} de ${destinos.length} grupo(s).`
+          : `Enviada em ${enviados} de ${destinos.length} grupo(s).`
         : primeiroErro || "WhatsApp nao respondeu. Ele esta conectado?",
     enviados,
     resultados,

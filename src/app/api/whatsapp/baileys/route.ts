@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { cabecalhosWhatsapp } from "@/lib/segredo-interno";
+import { emModoTeste, MSG_MODO_TESTE } from "@/lib/disparador";
 
 const WA_URL = (process.env.WHATSAPP_URL || "http://127.0.0.1:4320").replace(/\/+$/, "");
 const ACOES = new Set(["conectar", "desconectar", "espelho", "enviar"]);
@@ -76,6 +77,10 @@ export async function POST(req: Request) {
   const acao = body.acao || "conectar";
   if (!ACOES.has(acao)) {
     return NextResponse.json({ erro: "Acao invalida." }, { status: 400 });
+  }
+
+  if (acao === "enviar" && emModoTeste()) {
+    return NextResponse.json({ ok: true, simulado: true, detalhe: MSG_MODO_TESTE });
   }
 
   try {

@@ -8,6 +8,48 @@
 <p align="center">Grupo de ofertas no piloto automático: garimpa, troca o link pela sua tag e dispara no WhatsApp.</p>
 
 
+## 🧪 Modo teste em todo envio e mensagens certas no grupo (v1.2.3)
+
+Com o modo teste ligado, alguns envios ainda saíam de verdade. Corrigido: **agora nada sai pro WhatsApp com o modo teste ligado**, e o envio fica registrado como simulado. Valia para:
+
+- ✅ Botão **Disparar** / arrastar para "Disparadas" na Esteira com grupos marcados em "Postar na mão em".
+- ✅ Disparo de **cupom**.
+- ✅ `POST /api/v1/disparar` com `destinos` (texto livre ou `oferta_id`).
+- ✅ Aviso dos **Pedidos VIP** e a ação `enviar` de `/api/whatsapp/baileys`.
+
+Outras correções:
+
+- ✅ **O botão de avisar nos Pedidos VIP funciona.** Antes ele respondia com erro 400 e não mandava nada. Agora monta o aviso com a oferta e o link com a sua tag.
+- 🔒 **`/api/v1/disparar` com `oferta_id` + `destinos` passa pelas mesmas conferências do painel:** só link de loja oficial com a sua tag, e respeita as travas anti-ban. Para passar por cima das travas (como o clique manual), mande `"ignorar_travas": true`.
+- 📝 **Awin:** a troca de link da Awin funciona, mas o envio para os grupos aceita só Amazon, Mercado Livre, Shopee e AliExpress. O README dizia outra coisa e foi corrigido.
+
+Mensagem que chega no grupo:
+
+- ✅ **Preço certo.** "R$ 199,90 ou 10x de R$ 19,99" virava preço R$ 19,99 com 90% de desconto. Parcela, frete, valor mínimo e cashback não contam mais como preço, e "De R$ X por R$ Y" é lido como está escrito.
+- ✅ **Sem cupom inventado.** "Use o cupom abaixo" virava o cupom `ABAIXO` (e "cupom exclusivo", `EXCLUSIVO`). Agora só conta código de verdade (em maiúsculas ou com número). Vale também para os cupons capturados dos grupos espelhados.
+- ✅ **Oferta velha não sai mais.** As ofertas só expiravam quando você abria a tela Ofertas, e a que já tinha ido para um grupo podia sair em outro dias depois, com o preço velho. Agora a fila do grupo respeita o "expirar ofertas (horas)".
+- ✅ **Telegram:** link com `_` (Mercado Livre, AliExpress) dava erro de formatação e a oferta não saía. Agora ela sai. Mensagem longa demais para legenda de foto vai como texto.
+
+Travas e envio:
+
+- ✅ **O modo teste agora simula exatamente o que aconteceria de verdade.** Ele confere o link e a sua tag e respeita as travas também no envio pelas Conexões. Antes, a simulação mostrava como "enviada" uma oferta que de verdade seria barrada.
+- ✅ **Disparo para vários grupos com as travas ligadas** respeita o intervalo entre um grupo e outro.
+- ✅ **Piloto com Conexões:** uma oferta sem a sua tag travava o envio de todas as outras para sempre. Agora ela é pulada.
+- ✅ **Vários números de WhatsApp:** se o número do grupo cair, a oferta não sai mais por outro número.
+- ✅ **Configuração inválida** (ex.: limite diário vazio ou com letras) não desliga mais o limite.
+
+Segurança:
+
+- 🔒 **Trocar a senha desconecta as outras sessões**, e a sessão vence em 30 dias também no servidor. **Depois de atualizar, o painel pede login de novo uma vez.**
+- 🔒 **Senha errada 8 vezes seguidas trava o login daquele e-mail por 15 minutos.**
+- 🔒 **Na vitrine pública, cada visitante conta uma vez por dia** no "cupom não funciona" (antes 3 cliques da mesma pessoa expiravam o cupom).
+- 🔒 **"Esgotou" num grupo espelhado só expira cupom quando a mensagem fala de cupom e da loja.** Antes podia expirar um cupom qualquer.
+- ✅ **Aviso dos Pedidos VIP** para número cadastrado sem o 55 vai para o número certo.
+
+ℹ️ Os envios manuais (Esteira, cupom) continuam passando por cima das travas: é você decidindo na hora. O modo teste vale para todos.
+
+**Como atualizar (o banco não é mexido):** [Como atualizar sem perder nada](#como-atualizar-sem-perder-nada).
+
 ## 🛡️ Atualização de segurança: trava anti-ban e links (v1.2.2)
 
 - ✅ **O "Intervalo (seg)" agora vale de verdade.** Antes o valor era salvo mas ignorado. Agora o sistema espera o intervalo entre um envio e outro, em todos os grupos.
@@ -165,7 +207,7 @@ Motor de grupo de ofertas completo, aberto e grátis. Você baixa, roda no seu c
 - **Esteira** — Chegaram → Na fila → Enviadas, por grupo, com o motivo de cada oferta que não combinou.
 - **Espelho** — lê ofertas de grupos do WhatsApp em que você está e leva o produto para a sua esteira com a sua tag. Use só com grupos que permitem isso.
 - **Ofertas** — cada oferta chega com foto, preço, desconto e cupom. Repetida não entra (3 camadas: código do produto, URL e título).
-- **Troca de link** — Amazon, Mercado Livre, Shopee, AliExpress e Awin. Cola qualquer link e ele sai com a sua comissão.
+- **Troca de link** — Amazon, Mercado Livre, Shopee, AliExpress e Awin. Cola qualquer link e ele sai com a sua comissão. Nos grupos só vão ofertas de Amazon, Mercado Livre, Shopee e AliExpress (link de loja oficial com a sua tag).
 - **Disparo** — WhatsApp por QR code (Baileys, vários números), Telegram e vitrine pública. Editor da mensagem com 13 variáveis e prévia no estilo balão do WhatsApp.
 - **Radar de Cupons** — guarda os cupons que aparecem nas ofertas e avisa quando expiram.
 - **Monitor de Preço** — cola um link e o preço que quer pagar. Bateu, a oferta entra pronta.
@@ -215,7 +257,7 @@ fonte / grupo espelhado  →  limpa o texto  →  troca o link pela sua tag  →
 | Mercado Livre | `matt_word:matt_tool` (ou o link longo do Gerador de Links) | `?matt_word=seuusuario&matt_tool=12345678` |
 | Shopee | AppID + Secret da Open API (recomendado) ou o Affiliate ID | link curto oficial `s.shopee.com.br/...` (sem API: `utm_source=an_<ID>`) |
 | AliExpress | sua `aff_short_key` do Portals | deep link oficial `s.click.aliexpress.com/deep_link.htm` |
-| Awin | seu Publisher ID | troca o `awinaffid` mantendo a loja (`awinmid`) |
+| Awin | seu Publisher ID | troca o `awinaffid` mantendo a loja (`awinmid`). Serve na troca de link; ofertas Awin não vão para os grupos |
 
 Cole em **Contas de Afiliado**. Não sabe qual é a sua? Gere um link no portal da loja e cole no **extrator**: ele acha a tag sozinho.
 

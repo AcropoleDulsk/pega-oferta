@@ -32,53 +32,85 @@ function parseNumeroBR(str: string): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** Valores que nao sao o preco do produto: parcela, frete, minimo de compra, cashback. */
+const VALOR_QUE_NAO_E_PRECO =
+  /(?:\d{1,2}\s*x\s*(?:de\s*)?|parcelas?\s+de\s*|frete[^\n]{0,25}?|acima\s+de\s*|compras?\s+(?:a\s+partir\s+)?de\s*|m[ií]nimo\s+(?:de\s*)?|cashback\s+(?:de\s*)?|economi[az]e?\s+(?:de\s*)?)R\$\s*[\d.,]+/gi;
+
+const RE_VALOR = /R\$\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)/i;
+
 export function extrairPrecos(texto: string): {
   preco: number;
   precoAntigo: number | null;
   descontoPct: number | null;
 } {
-  const regex = /R\$\s*(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:,\d{1,2})?)/gi;
+  const limpo = texto.replace(VALOR_QUE_NAO_E_PRECO, " ");
+  const comDesconto = (preco: number, antigo: number | null) => ({
+    preco,
+    precoAntigo: antigo && antigo > preco ? antigo : null,
+    descontoPct: antigo && antigo > preco ? Math.round(((antigo - preco) / antigo) * 100) : null,
+  });
+
+  // "De R$ X por R$ Y" escrito na mensagem vale mais que qualquer chute
+  const dePor = limpo.match(
+    new RegExp(`\\bde\\s*:?\\s*~?${RE_VALOR.source}~?[\\s\\S]{0,40}?\\bpor\\s*:?\\s*\\*?${RE_VALOR.source}`, "i")
+  );
+  if (dePor) {
+    const antigo = parseNumeroBR(dePor[1]);
+    const preco = parseNumeroBR(dePor[2]);
+    if (preco > 0) return comDesconto(preco, antigo);
+  }
+
   const encontrados: number[] = [];
-  let match: RegExpExecArray | null;
-  while ((match = regex.exec(texto)) !== null) {
-    const val = parseNumeroBR(match[1]);
+  for (const m of limpo.matchAll(new RegExp(RE_VALOR.source, "gi"))) {
+    const val = parseNumeroBR(m[1]);
     if (val > 0) encontrados.push(val);
   }
+  if (encontrados.length === 0) return { preco: 0, precoAntigo: null, descontoPct: null };
+  if (encontrados.length === 1) return comDesconto(encontrados[0], null);
 
-  if (encontrados.length === 0) {
-    return { preco: 0, precoAntigo: null, descontoPct: null };
-  }
-
-  if (encontrados.length === 1) {
-    return { preco: encontrados[0], precoAntigo: null, descontoPct: null };
-  }
-
-  // Se houver "de R$ X por R$ Y", o maior normalmente e o antigo e o menor o atual
+  // Varios valores sem "de/por": o menor e o atual e o maior o antigo, mas so se for um desconto
+  // plausivel (ate 90%). Diferenca maior que isso e outra coisa (ex.: valor de outro produto).
   const sorted = [...encontrados].sort((a, b) => a - b);
   const preco = sorted[0];
-  const precoAntigo = sorted[sorted.length - 1];
-  const descontoPct =
-    precoAntigo > preco
-      ? Math.round(((precoAntigo - preco) / precoAntigo) * 100)
-      : null;
+  const antigo = sorted[sorted.length - 1];
+  return comDesconto(preco, antigo > preco && preco >= antigo * 0.1 ? antigo : null);
+}
 
-  return {
-    preco,
-    precoAntigo: precoAntigo > preco ? precoAntigo : null,
-    descontoPct,
-  };
+/** Palavras que aparecem depois de "cupom"/"codigo" e nunca sao o codigo. */
+const NAO_E_CUPOM = new Set([
+  "DE", "DO", "DA", "POR", "PARA", "COM", "LINK", "LOJA", "OFERTA", "GRATIS", "ABAIXO", "ACIMA", "AQUI",
+  "AGORA", "HOJE", "NO", "NA", "EXCLUSIVO", "EXCLUSIVA", "PROMOCIONAL", "DESCONTO", "DISPONIVEL", "VALIDO",
+  "ATIVO", "APLICADO", "AUTOMATICO", "CARRINHO", "SITE", "APP", "PAGINA", "PRODUTO", "FRETE", "CUPOM",
+  "CUPONS", "CODIGO", "NOVO", "NOVA", "SECRETO", "SECRETA", "ESPECIAL", "MELI", "SHOPEE", "AMAZON",
+]);
+
+/**
+ * O texto capturado tem cara de codigo de cupom? Codigo de verdade e escrito em maiusculas ou tem
+ * numero (MELI20, VALE10). "use o cupom abaixo" nao vira o cupom ABAIXO.
+ */
+export function pareceCodigoCupom(bruto: string): boolean {
+  const c = (bruto || "").trim();
+  if (c.length < 4 || c.length > 22) return false;
+  if (!/^[A-Za-z0-9_-]+$/.test(c)) return false;
+  if (NAO_E_CUPOM.has(c.toUpperCase())) return false;
+  return /\d/.test(c) || c === c.toUpperCase();
 }
 
 export function extrairCupom(texto: string): string {
+  const semUrls = texto.replace(/https?:\/\/\S+/gi, " ");
   const padroes = [
-    /\b(?:cupom|código|codigo|use\s+o\s+cupom|aplicar)\s*[:\-]?\s*[`"']?([A-Z0-9]{4,20})[`"']?/i,
-    /🏷️?\s*([A-Z0-9]{5,18})\b/,
+    /\b(?:cupom|c[oó]digo|use\s+o\s+cupom|aplicar)\s*[:\-]?\s*[`"'*]?([A-Za-z0-9_-]{4,22})[`"'*]?/gi,
+    /🏷️?\s*(?:cupom:?\s*)?[`*]?([A-Z0-9]{5,18})\b/g,
   ];
   for (const r of padroes) {
-    const m = texto.match(r);
-    if (m && m[1] && !/^(DE|POR|PARA|COM|LINK|LOJA|OFERTA|GRATIS)$/i.test(m[1])) {
-      return m[1].toUpperCase();
+    for (const m of semUrls.matchAll(r)) {
+      if (m[1] && pareceCodigoCupom(m[1])) return m[1].toUpperCase();
     }
+  }
+  // Falou de cupom e tem um codigo em maiusculas com numero na mensagem (ex.: "codigo promocional VALE10")
+  if (/\b(?:cupom|c[oó]digo)\b/i.test(semUrls)) {
+    const m = semUrls.match(/\b([A-Z]{2,}\d+[A-Z0-9]*)\b/);
+    if (m && pareceCodigoCupom(m[1])) return m[1];
   }
   return "";
 }

@@ -8,6 +8,7 @@ import {
   definirSessaoCookie,
   estaInstalado,
   limparSessaoCookie,
+  loginTravado,
   resetarContaLocal,
   usuarioAtual,
 } from "@/lib/auth";
@@ -85,6 +86,13 @@ export async function POST(req: Request) {
     if (!body.email?.trim() || !body.senha) {
       return NextResponse.json({ erro: "Informe e-mail e senha." }, { status: 400 });
     }
+    const espera = loginTravado(body.email);
+    if (espera > 0) {
+      return NextResponse.json(
+        { erro: `Muitas tentativas erradas. Tente de novo em ${Math.ceil(espera / 60)} minuto(s).` },
+        { status: 429 }
+      );
+    }
     const usuario = autenticarUsuario(body.email, body.senha);
     if (!usuario) {
       return NextResponse.json({ erro: "E-mail ou senha incorretos." }, { status: 401 });
@@ -125,6 +133,8 @@ export async function POST(req: Request) {
     if (!ok) {
       return NextResponse.json({ erro: "Senha atual incorreta." }, { status: 400 });
     }
+    // Trocar a senha derruba as outras sessoes; esta continua logada com um cookie novo
+    await definirSessaoCookie(u.id);
     return NextResponse.json({ ok: true });
   }
 

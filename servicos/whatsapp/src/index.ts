@@ -126,6 +126,18 @@ const enviadosIds = new Set<string>();
 const processadosIds = new Set<string>();
 const nomesGrupos = new Map<string, string>();
 const historicoGrupos = new Map<string, MsgCache[]>();
+const LIMITE_IDS = 20_000;
+
+/** Guarda o id e esquece os mais antigos (Set mantem a ordem de insercao). */
+function lembrarId(conjunto: Set<string>, id: string) {
+  conjunto.add(id);
+  if (conjunto.size > LIMITE_IDS) {
+    for (const antigo of conjunto) {
+      conjunto.delete(antigo);
+      if (conjunto.size <= LIMITE_IDS * 0.8) break;
+    }
+  }
+}
 
 function dirDaInstancia(id: string): string {
   return id === "principal"
@@ -233,7 +245,7 @@ function detectarLojaRapida(texto: string): string {
 
 async function processarMensagemGrupoEspelhado(item: MsgCache) {
   if (processadosIds.has(item.id)) return;
-  processadosIds.add(item.id);
+  lembrarId(processadosIds, item.id);
 
   const nomeGrupo = nomesGrupos.get(item.jid) || item.jid;
   const origemLabel = `WhatsApp · ${nomeGrupo}`;
@@ -545,7 +557,8 @@ function resumirInstancia(i: InstanciaWa) {
 function resolverInstanciaParaEnvio(idDesejado?: string): InstanciaWa | undefined {
   if (idDesejado && instancias.has(idDesejado)) {
     const chosen = instancias.get(idDesejado)!;
-    if (chosen.sock && chosen.estado === "conectado") return chosen;
+    // Numero escolhido caiu: NAO manda por outro numero (ele pode nem estar no grupo)
+    return chosen.sock && chosen.estado === "conectado" ? chosen : undefined;
   }
   const principal = instancias.get("principal");
   if (principal?.sock && principal.estado === "conectado") return principal;
@@ -772,7 +785,12 @@ const server = http.createServer(async (req, res) => {
       const instParam = String(body.instancia || "").trim() || undefined;
       const inst = resolverInstanciaParaEnvio(instParam);
       if (!inst?.sock) {
-        return responder(res, 503, { erro: "WhatsApp desconectado. Escaneie o QR Code em Conexoes." });
+        return responder(res, 503, {
+          erro:
+            instParam && instancias.has(instParam)
+              ? `O WhatsApp "${instancias.get(instParam)!.nome}" desse grupo esta desconectado. Reconecte em Conexoes.`
+              : "WhatsApp desconectado. Escaneie o QR Code em Conexoes.",
+        });
       }
       const destinoRaw = String(body.destino || "").trim();
       const texto = String(body.texto || "").trim();
@@ -806,7 +824,7 @@ const server = http.createServer(async (req, res) => {
       } else {
         sent = await inst.sock.sendMessage(jid, { text: texto });
       }
-      if (sent?.key?.id) enviadosIds.add(sent.key.id);
+      if (sent?.key?.id) lembrarId(enviadosIds, sent.key.id);
       return responder(res, 200, { ok: true, id: sent?.key?.id || null, instancia: inst.id });
     }
 
