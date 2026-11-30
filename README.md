@@ -8,6 +8,29 @@
 <p align="center">Grupo de ofertas no piloto automático: garimpa, troca o link pela sua tag e dispara no WhatsApp.</p>
 
 
+## 🚨 Atualização importante: grupos espelhados (v1.2.1)
+
+Quem espelha grupo de WhatsApp (Modo Rataria) estava vendo quase todas as ofertas caírem em **"Não combinaram"**, e o grupo parava de enviar. Corrigido:
+
+- ✅ **Qualquer link vindo do grupo agora chega na loja com a SUA tag.** Vale para `link.amazon`, `amzn.to`, `meli.la`, `bit.ly` e também para os encurtadores próprios dos grupos.
+- ✅ **Link do Mercado Livre de outro afiliado** (aquele que abre a vitrine dele) agora vira o produto com a sua tag.
+- ✅ **Mensagem com vários links:** o sistema ignora convite de grupo e Instagram e fica com o link da loja. Link sem `https://` também funciona.
+- ✅ **A fila não trava mais.** Se uma oferta vier sem a sua tag, ela sai da fila com o motivo "Link sem a sua tag de afiliado" e as outras continuam sendo enviadas.
+- ✅ **As ofertas dos últimos 3 dias que caíram em "Não combinaram" voltam sozinhas pra fila** alguns minutos depois de atualizar.
+
+⚠️ Confira se as suas tags estão salvas em **Contas de Afiliado**. No Mercado Livre precisa ter o usuário **e** o ID.
+
+**Como atualizar (o banco não é mexido):** pare o sistema, faça uma cópia da pasta `dados` e rode `git pull`, `npm install` e `npm run tudo`. Passo a passo completo: [Como atualizar sem perder nada](#como-atualizar-sem-perder-nada).
+
+Na **VPS com pm2**:
+
+```bash
+cd pega-oferta
+cp -r dados "dados-backup-$(date +%Y%m%d-%H%M)"
+git pull && npm install
+pm2 restart pega-oferta
+```
+
 ## 📜 Termos de uso e fontes de terceiros (v1.2)
 
 - O pega-oferta agora tem **[Termos de uso](TERMOS.md)**. Em resumo: o software roda na sua máquina e **cada um é responsável pelo próprio grupo**.
