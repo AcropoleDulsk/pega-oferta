@@ -367,6 +367,9 @@ interface OfertaTriagem {
   nichos: string | null;
 }
 
+/** Motivo de quando o link nao leva a tag do usuario (ver religar-links). */
+export const MOTIVO_SEM_TAG = "Link sem a sua tag de afiliado";
+
 const NOME_LOJA: Record<string, string> = {
   amazon: "Amazon",
   mercadolivre: "Mercado Livre",
@@ -569,6 +572,12 @@ async function enviarUma(g: GrupoAuto, ofertaId: string): Promise<{ ok: boolean;
   }
   if (r?.status === "erro" && /link oficial/i.test(r.detalhe)) {
     marcar("descartada", "Sem link oficial de loja");
+    return { ok: false, parar: false, detalhe: r.detalhe };
+  }
+  // Link sem a tag do usuario: tira da fila e segue com as proximas (antes travava o grupo inteiro).
+  // Quando ele salvar/corrigir a tag, o religar-links devolve a oferta pra fila.
+  if (r?.status === "erro" && /SUA tag/i.test(r.detalhe)) {
+    marcar("descartada", MOTIVO_SEM_TAG);
     return { ok: false, parar: false, detalhe: r.detalhe };
   }
   // Horario, limite do dia ou WhatsApp fora: a oferta fica na fila e tenta depois

@@ -3,6 +3,7 @@ import {
   desencurtarUrl,
   extrairHashDedup,
   formatarMoeda,
+  chegouNaLoja,
   NOMES_LOJAS,
   type LojaDetectada,
 } from "./afiliado";
@@ -82,9 +83,58 @@ export function extrairCupom(texto: string): string {
   return "";
 }
 
+/** Links que nunca sao da oferta: convite de grupo, rede social, etc. */
+const HOST_NAO_E_OFERTA =
+  /(^|\.)(chat\.whatsapp\.com|wa\.me|whatsapp\.com|t\.me|telegram\.me|instagram\.com|facebook\.com|fb\.me|youtube\.com|youtu\.be|tiktok\.com|twitter\.com|x\.com|linktr\.ee|discord\.gg)$/i;
+
+function limparFimDoLink(u: string): string {
+  return u.replace(/[.,;:!?*_~'"”’)\]]+$/, "");
+}
+
+/** Todos os links da mensagem, na ordem, sem convite de grupo/rede social. Aceita link sem "https://". */
+export function extrairUrls(texto: string): string[] {
+  const achados: Array<{ pos: number; url: string }> = [];
+  for (const m of texto.matchAll(/https?:\/\/[^\s<>()]+/gi)) {
+    achados.push({ pos: m.index ?? 0, url: limparFimDoLink(m[0]) });
+  }
+  // Grupo de WhatsApp costuma mandar o link sem "https://" (ex.: amzn.to/xyz, link.amazon/abc, meli.la/abc)
+  const semEsquema =
+    /(?:^|[\s(*_~])((?:[a-z0-9-]+\.)*(?:amzn\.[a-z]{2,3}|a\.co|[a-z0-9-]+\.amazon|amazon\.com(?:\.br)?|meli\.la|mercadoli[vb]re\.com(?:\.br)?|shopee\.com\.br|shope\.ee|shp\.ee|aliexpress\.com|bit\.ly|tinyurl\.com|cutt\.ly|tidd\.ly)\/[^\s<>()]+)/gi;
+  for (const m of texto.matchAll(semEsquema)) {
+    if (/https?:\/\/$/i.test(texto.slice(0, (m.index ?? 0) + m[0].indexOf(m[1])))) continue;
+    achados.push({ pos: m.index ?? 0, url: `https://${limparFimDoLink(m[1])}` });
+  }
+  const vistos = new Set<string>();
+  return achados
+    .sort((a, b) => a.pos - b.pos)
+    .map((a) => a.url)
+    .filter((u) => {
+      let host = "";
+      try {
+        host = new URL(u).hostname;
+      } catch {
+        return false;
+      }
+      if (HOST_NAO_E_OFERTA.test(host) || vistos.has(u)) return false;
+      vistos.add(u);
+      return true;
+    });
+}
+
 export function extrairUrl(texto: string): string {
-  const m = texto.match(/https?:\/\/[^\s<>()]+/i);
-  return m ? m[0].replace(/[.,;!?]+$/, "") : "";
+  return extrairUrls(texto)[0] || "";
+}
+
+/** Abre os links da mensagem (ate 4) e fica com o primeiro que chega numa loja oficial. */
+export async function urlDaLojaNaMensagem(texto: string): Promise<{ encontrada: string; expandida: string }> {
+  const urls = extrairUrls(texto).slice(0, 4);
+  let primeiro = { encontrada: urls[0] || "", expandida: "" };
+  for (const u of urls) {
+    const exp = await desencurtarUrl(u);
+    if (!primeiro.expandida) primeiro = { encontrada: u, expandida: exp };
+    if (chegouNaLoja(exp)) return { encontrada: u, expandida: exp };
+  }
+  return primeiro;
 }
 
 export function limparTituloOferta(raw: string): string {
@@ -229,8 +279,7 @@ export async function parsearTextoOferta(
   textoBruto: string,
   marca: Marca
 ): Promise<OfertaParseada> {
-  const urlEncontrada = extrairUrl(textoBruto);
-  const urlExpandida = urlEncontrada ? await desencurtarUrl(urlEncontrada) : "";
+  const { encontrada: urlEncontrada, expandida: urlExpandida } = await urlDaLojaNaMensagem(textoBruto);
   const meta = urlExpandida ? await extrairMetadadosUrl(urlExpandida) : { imagemUrl: "", tituloPagina: "" };
   const { preco, precoAntigo, descontoPct } = extrairPrecos(textoBruto);
   const cupom = extrairCupom(textoBruto);

@@ -8,6 +8,8 @@ import {
 import {
   converterLinkAfiliado,
   desencurtarUrl,
+  ehVitrineML,
+  produtoDaVitrineML,
   linkCurtoShopee,
   detectarLoja,
   ehLojaOficial,
@@ -184,10 +186,6 @@ interface PromobitCoupon {
 const UA_NAVEGADOR =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36";
 
-/** Encurtadores e redes de afiliado que precisam ser seguidos ate a loja. */
-const HOSTS_PARA_SEGUIR =
-  /(^|\.)(meli\.la|amzn\.to|a\.co|linksynergy\.com|anrdoezrs\.net|jdoqocy\.com|tkqlhce\.com|dpbolvw\.net|kqzyfj\.com|awin1\.com|tidd\.ly|bit\.ly|promoby\.me|s\.click\.aliexpress\.com|s\.shopee\.com\.br|shope\.ee|shp\.ee)$/i;
-
 function hostDe(url: string): string {
   try {
     return new URL(url).hostname.toLowerCase();
@@ -197,20 +195,9 @@ function hostDe(url: string): string {
 }
 
 async function seguirAteALoja(url: string): Promise<string> {
-  if (!HOSTS_PARA_SEGUIR.test(hostDe(url))) return url;
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
-    const res = await fetch(url, {
-      redirect: "follow",
-      signal: controller.signal,
-      headers: { "User-Agent": UA_NAVEGADOR, "Accept-Language": "pt-BR,pt;q=0.9" },
-    });
-    clearTimeout(timer);
-    return res.url || url;
-  } catch {
-    return url;
-  }
+  // Agregador e resolvido pela API dele; o resto (qualquer encurtador/redirecionador) segue ate a loja
+  if (/(^|\.)(promobit|pechinchou)\.com\.br$/.test(hostDe(url))) return url;
+  return desencurtarUrl(url);
 }
 
 // O Promobit bloqueia (HTTP 429) quem abre muitos links seguidos: uma consulta por vez,
@@ -268,11 +255,15 @@ export interface LinkDaLoja {
  * null = nao ha link de loja que de comissao pro usuario (ex.: vitrine /social/ do ML).
  */
 export async function linkDaLojaComTag(destino: string, marca: Marca): Promise<LinkDaLoja | null> {
-  const final = await seguirAteALoja(destino);
+  let final = await seguirAteALoja(destino);
+  // Vitrine de afiliado de terceiros no ML: abre a vitrine e pega o produto em destaque (sem a tag dele)
+  if (ehVitrineML(final)) {
+    const produto = await produtoDaVitrineML(final);
+    if (!produto) return null;
+    final = produto;
+  }
   const host = hostDe(final);
   if (!host || /(^|\.)promobit\.com\.br$/.test(host) || /(^|\.)pechinchou\.com\.br$/.test(host)) return null;
-  // Vitrine de afiliado de terceiros no ML: nao e o produto e nao credita o usuario
-  if (/mercadolivre\.com(\.br)?\/social\//i.test(final)) return null;
 
   // So loja oficial (Amazon, Mercado Livre, Shopee, AliExpress). Site qualquer nao entra.
   const loja = detectarLoja(final);
