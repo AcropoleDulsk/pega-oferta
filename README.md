@@ -16,6 +16,8 @@
 
 Vale para as mensagens lidas e para a coleta das fontes. **Como atualizar (o banco não é mexido):** [Como atualizar sem perder nada](#como-atualizar-sem-perder-nada).
 
+Valeu mais uma vez ao [@robsonrogerio](https://x.com/robsonrogerio) pelo relato.
+
 ## 🧪 Modo teste em todo envio e mensagens certas no grupo (v1.2.3)
 
 Com o modo teste ligado, alguns envios ainda saíam de verdade. Corrigido: **agora nada sai pro WhatsApp com o modo teste ligado**, e o envio fica registrado como simulado. Valia para:
