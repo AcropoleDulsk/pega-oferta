@@ -8,6 +8,18 @@
 <p align="center">Grupo de ofertas no piloto automático: garimpa, troca o link pela sua tag e dispara no WhatsApp.</p>
 
 
+## 💰 Frete não vira mais o preço da oferta (v1.2.5)
+
+- ✅ **"Fone R$ 99,90 + frete a partir de R$ 12,00" saía com R$ 12,00 de preço.** Com palavras entre "frete" e o valor ("a partir de", "para SP", "por"), o frete era o menor valor da mensagem e virava o preço. Agora o frete fica de fora e sai R$ 99,90.
+- ✅ **"Fone com frete" numa linha e "R$ 99,90" na de baixo** saía sem preço. Agora o valor da linha de baixo é o preço.
+- ✅ Continua certo: "frete grátis por R$ 99,90" é o preço, e "frete R$ 15" ou "frete: R$ 15" fica de fora.
+- 🧪 A leitura de preço ganhou testes com todos os casos já relatados: `npm test`.
+
+**Como atualizar (o banco não é mexido):** [Como atualizar sem perder nada](#como-atualizar-sem-perder-nada).
+
+Valeu mais uma vez ao [@robsonrogerio](https://x.com/robsonrogerio) pelo relato.
+
+
 ## 💰 Preço certo com "frete grátis" na mensagem (v1.2.4)
 
 - ✅ **"Frete grátis por R$ 99,90" e "Frete grátis! Apenas R$ 49,90" agora saem com o preço.** Antes, o primeiro valor depois da palavra "frete" era descartado como se fosse o frete, e a oferta ficava sem preço.
@@ -333,6 +345,7 @@ O WhatsApp por QR precisa de uma máquina ligada o tempo todo: seu computador ou
 | `npm run build && npm start` | só o painel, em produção |
 | `npm run resetar-conta` | esqueceu a senha: apaga só o login (tags, ofertas e WhatsApp ficam) |
 | `npm run typecheck` | confere os tipos |
+| `npm test` | roda os testes (leitura de preço). Precisa do Node 22.6+ |
 
 ## Problemas comuns
 
