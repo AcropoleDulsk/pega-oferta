@@ -377,6 +377,10 @@ extensao-chrome/    extensão para capturar oferta direto da loja
 scripts/tudo.mjs    sobe tudo junto + coletor de 20s + piloto
 ```
 
+## 💛 Amigos do projeto
+
+**Vittor ([Ofertaço](https://x.com/ofertacodagaler))**, amigo e apaixonado pelo pega-oferta desde o começo. Testou espelhamento, publicação em outras redes e o Telegram na prática, e muita ideia das próximas versões saiu dos testes dele. Tmj, Ofertaço!
+
 ## Termos de uso
 
 Ao usar o pega-oferta você aceita os **[Termos de uso](TERMOS.md)**. O resumo: o software roda na **sua** máquina e o autor não tem acesso a ela. **Cada um é responsável pelo próprio grupo**: o que divulga, as regras dos programas de afiliados e das plataformas (inclusive o risco de banimento no WhatsApp), a LGPD e os termos dos sites de terceiros que ligar como fonte. O painel pede o aceite na criação da conta e de novo a cada versão nova dos termos.
