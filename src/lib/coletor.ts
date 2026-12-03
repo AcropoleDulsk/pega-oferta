@@ -16,11 +16,12 @@ import {
   extrairHashDedup,
   type LojaDetectada,
 } from "./afiliado";
-import { extrairCupom, extrairPrecos, limparTituloOferta } from "./parser";
+import { extrairCupom, extrairPrecos, limparTituloOferta, parsearTextoOferta } from "./parser";
 import { extrairMetadadosUrl, registrarCupomAutomatico } from "./scraper-og";
 import { registrarPrecoHistorico } from "./db-v3";
 import { finalizarLinkAfiliado } from "./shopee-api";
 import { ehFonteDeTerceiro, fontesTerceirosLiberadas } from "./termos";
+import { canalTelegramDaUrl, lerPostsDaPrevia, urlPreviaTelegram } from "./telegram-publico";
 
 export interface ResultadoColeta {
   fonte_id: string;
@@ -693,6 +694,113 @@ async function coletarPechinchou(fonte: Fonte, marca: Marca): Promise<ResultadoC
   }
 }
 
+/** Ultima leitura de cada canal do Telegram: no maximo uma por minuto, mesmo com o coletor de 20s. */
+const ultimaLeituraTelegram = new Map<string, number>();
+const INTERVALO_TELEGRAM_MS = 60_000;
+/** Na primeira leitura de um canal, so entra o que saiu nessa janela (nao enche a fila de post velho). */
+const JANELA_PRIMEIRA_LEITURA_MS = 30 * 60_000;
+
+function bancoTelegramPublico() {
+  const db = getDb();
+  db.exec("CREATE TABLE IF NOT EXISTS telegram_publico (fonte_id TEXT PRIMARY KEY, ultimo_post INTEGER NOT NULL)");
+  return db;
+}
+
+async function coletarTelegramPublico(fonte: Fonte, marca: Marca, canal: string): Promise<ResultadoColeta> {
+  const res: ResultadoColeta = { fonte_id: fonte.id, fonte_nome: fonte.nome, lidas: 0, novas: 0, duplicadas: 0, filtradas: 0 };
+  const agora = Date.now();
+  if (agora - (ultimaLeituraTelegram.get(fonte.id) || 0) < INTERVALO_TELEGRAM_MS) return res;
+  ultimaLeituraTelegram.set(fonte.id, agora);
+
+  try {
+    const resposta = await fetch(urlPreviaTelegram(canal), {
+      signal: AbortSignal.timeout(10_000),
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; pega-oferta)", Accept: "text/html" },
+    });
+    if (!resposta.ok) {
+      res.erro = `HTTP ${resposta.status} ao ler o canal do Telegram.`;
+      return res;
+    }
+    const posts = lerPostsDaPrevia(await resposta.text());
+    if (posts.length === 0) {
+      res.erro = "Canal sem prévia pública. Use o link de um canal público (t.me/nome); grupo e canal privado não funcionam.";
+      return res;
+    }
+
+    const db = bancoTelegramPublico();
+    const cursor = db.prepare("SELECT ultimo_post FROM telegram_publico WHERE fonte_id = ?").get(fonte.id) as
+      | { ultimo_post: number }
+      | undefined;
+    const novos = posts.filter((p) =>
+      cursor ? p.id > cursor.ultimo_post : Boolean(p.data) && Date.parse(p.data) >= agora - JANELA_PRIMEIRA_LEITURA_MS
+    );
+    res.lidas = novos.length;
+
+    const insertStmt = db.prepare(`
+      INSERT INTO ofertas (
+        id, marca_id, fonte_id, titulo, loja, preco, preco_antigo, desconto_pct,
+        cupom, url_original, url_afiliado, imagem_url, hash_dedup, status,
+        cliques, exemplo, origem_label, texto_original, criado_em, enviada_em
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'nova', 0, 0, ?, ?, ?, NULL)
+    `);
+
+    for (const post of novos) {
+      const oferta = await parsearTextoOferta(post.texto, marca);
+      // Recado, enquete, sorteio: sem preco e sem cupom nao e oferta
+      if (oferta.preco <= 0 && !oferta.cupom) {
+        res.filtradas++;
+        continue;
+      }
+      // So link oficial de loja (Amazon, Mercado Livre, Shopee, AliExpress)
+      if (!ehLojaOficial(oferta.loja) || !passaNosFiltros(oferta.titulo, oferta.preco, marca)) {
+        res.filtradas++;
+        continue;
+      }
+      if (jaExisteRecente(oferta.hash_dedup, oferta.titulo, oferta.url_original)) {
+        res.duplicadas++;
+        continue;
+      }
+      const liberar = reservarDedup(oferta.hash_dedup, oferta.titulo);
+      try {
+        insertStmt.run(
+          gerarId("ofr"),
+          marca.id,
+          fonte.id,
+          oferta.titulo.slice(0, 140),
+          oferta.loja,
+          oferta.preco,
+          oferta.preco_antigo,
+          oferta.desconto_pct,
+          oferta.cupom,
+          oferta.url_original,
+          oferta.url_afiliado,
+          oferta.imagem_url || post.foto,
+          oferta.hash_dedup,
+          fonte.nome,
+          post.texto.slice(0, 2000),
+          post.data ? new Date(post.data).toISOString() : new Date().toISOString()
+        );
+        if (oferta.cupom) registrarCupomAutomatico(oferta.cupom, oferta.loja, oferta.titulo);
+        if (oferta.preco > 0) registrarPrecoHistorico(oferta.hash_dedup, oferta.preco);
+        res.novas++;
+      } finally {
+        liberar();
+      }
+    }
+
+    db.prepare(
+      "INSERT INTO telegram_publico (fonte_id, ultimo_post) VALUES (?, ?) ON CONFLICT(fonte_id) DO UPDATE SET ultimo_post = MAX(ultimo_post, excluded.ultimo_post)"
+    ).run(fonte.id, posts[posts.length - 1].id);
+    db.prepare(
+      "UPDATE fontes SET ultima_coleta = ?, total_coletadas = total_coletadas + ? WHERE id = ?"
+    ).run(new Date().toISOString(), res.novas, fonte.id);
+    return res;
+  } catch (err) {
+    res.erro = err instanceof Error ? err.message : "Erro ao ler o canal do Telegram.";
+    return res;
+  }
+}
+
 export async function coletarFonteRss(fonte: Fonte): Promise<ResultadoColeta> {
   const db = getDb();
   const res: ResultadoColeta = {
@@ -732,6 +840,11 @@ export async function coletarFonteRss(fonte: Fonte): Promise<ResultadoColeta> {
   }
   if (/api\.awin\.com\/publisher\//i.test(fonte.url)) {
     return coletarAwinPromotions(fonte, marca);
+  }
+  // Canal publico do Telegram (t.me/canal): le a previa publica, sem login nem numero
+  const canalTelegram = /^(https?:\/\/)?(www\.)?(t|telegram)\.me\//i.test(fonte.url) ? canalTelegramDaUrl(fonte.url) : null;
+  if (canalTelegram) {
+    return coletarTelegramPublico(fonte, marca, canalTelegram);
   }
 
   if (fonte.tipo !== "rss") {

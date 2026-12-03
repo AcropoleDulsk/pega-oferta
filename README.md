@@ -8,6 +8,16 @@
 <p align="center">Grupo de ofertas no piloto automático: garimpa, troca o link pela sua tag e dispara no WhatsApp.</p>
 
 
+## ✈️ Canais do Telegram como fonte, sem login (v1.3.0)
+
+- ✅ **Cole o link de um canal público do Telegram em Fontes** (`https://t.me/nome-do-canal` ou `@nome-do-canal`). Os posts novos entram na fila como qualquer outra fonte: com a **sua** tag, só loja oficial, sem duplicar e passando pelos seus filtros.
+- 🛡️ **Sem login, sem API ID e sem número de telefone.** O pega lê a prévia pública do canal (`t.me/s/...`), a mesma que abre no navegador. Não tem conta para ser banida.
+- ⏱️ Cada canal é lido no máximo uma vez por minuto. Na primeira leitura só entra o que saiu nos últimos 30 minutos, para não encher a fila de post velho.
+- ℹ️ Só funciona com **canal público**. Grupo e canal privado não têm prévia pública. Reaproveitar ofertas de canal de outra pessoa é responsabilidade sua ([Termos de uso](TERMOS.md)).
+
+A ideia veio dos testes do Vittor ([Ofertaço](https://x.com/ofertacodagaler)) com o Telegram. Valeu, Ofertaço! 🔥
+
+
 ## 💰 Frete não vira mais o preço da oferta (v1.2.5)
 
 - ✅ **"Fone R$ 99,90 + frete a partir de R$ 12,00" saía com R$ 12,00 de preço.** Com palavras entre "frete" e o valor ("a partir de", "para SP", "por"), o frete era o menor valor da mensagem e virava o preço. Agora o frete fica de fora e sai R$ 99,90.
