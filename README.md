@@ -19,6 +19,8 @@
   - Usa Evolution ou Z-API na sua própria rede? Coloque `PEGA_PERMITIR_ENDPOINT_LOCAL=1` no `.env`.
   - Roda com systemd ou pm2? Agora o painel respeita `PEGA_DADOS_DIR`.
 
+Os pontos de segurança desta versão foram relatados pelo [@garciarsdiego](https://github.com/garciarsdiego). Valeu, Diego! 🛡️
+
 Para atualizar: `git pull`, `npm install` e reinicie o `npm run tudo`.
 
 
