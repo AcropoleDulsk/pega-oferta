@@ -8,6 +8,20 @@
 <p align="center">Grupo de ofertas no piloto automático: garimpa, troca o link pela sua tag e dispara no WhatsApp.</p>
 
 
+## 📈 Outras Redes, Rastreamento e WhatsApp que não cai (v1.4.0)
+
+- 🌐 **Outras Redes** (menu novo): posta no Instagram (story com arte), X, Threads, Bluesky, Facebook e LinkedIn pela API oficial do Buffer. Dá para somar várias contas grátis do Buffer, escolher o modelo da arte e ver o texto de cada rede antes.
+- 🎯 **Regras das redes** (em Esteira & Fila): cada oferta ganha uma nota de 0 a 100 e você escolhe o que vai para as redes (só as boas, só as bombas, nichos, lojas, preço, limite por dia e horário). Nicho novo: **Brinquedos**.
+- 📊 **Rastreamento** (menu novo): de onde vem a sua comissão, canal por canal. Cada grupo e cada rede sai com a própria identificação na loja (tag da Amazon, etiqueta do ML, sub-ID da Shopee e da Awin), e as vendas da Shopee e da Awin voltam sozinhas pela API.
+- 🔗 **Link próprio (opcional)**: link curto no seu domínio que conta cada clique ao vivo, mais uma página de **link na bio** com as ofertas dos stories. Funciona com Cloudflare Tunnel (grátis) ou VPS. A Amazon nunca passa por ele.
+- 📱 **WhatsApp não cai mais depois de horas**: reconecta sozinho, percebe quando o computador dormiu, não apaga a sessão por erro passageiro e o `npm run tudo` sobe o serviço de novo se ele morrer. O motivo da última queda aparece em Conexões.
+- 🛡️ **Segurança**: fontes e conexões (Evolution, Z-API, webhook) não acessam mais endereço interno da máquina ou da rede; cookie de login com `Secure` em HTTPS; relato de cupom da vitrine não aceita mais IP inventado; banco só legível pelo dono.
+  - Usa Evolution ou Z-API na sua própria rede? Coloque `PEGA_PERMITIR_ENDPOINT_LOCAL=1` no `.env`.
+  - Roda com systemd ou pm2? Agora o painel respeita `PEGA_DADOS_DIR`.
+
+Para atualizar: `git pull`, `npm install` e reinicie o `npm run tudo`.
+
+
 ## ✈️ Canais do Telegram como fonte, sem login (v1.3.0)
 
 - ✅ **Cole o link de um canal público do Telegram em Fontes** (`https://t.me/nome-do-canal` ou `@nome-do-canal`). Os posts novos entram na fila como qualquer outra fonte: com a **sua** tag, só loja oficial, sem duplicar e passando pelos seus filtros.
